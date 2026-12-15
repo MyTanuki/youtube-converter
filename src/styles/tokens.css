@@ -178,3 +178,12 @@
     --shadow-lg: 0 24px 64px -12px rgb(0 0 0 / 0.7);
   }
 }
+
+/* ---- Mobile / app shell additions (docs/PHASE2-PLAN.md 3.6) -------------- */
+[data-shell="app"],
+[data-shell="mobile"] {
+  --touch: 48px;
+  --bar-h: 72px;
+  --tile-radius: 16px;
+  --sheet-radius: 24px;
+}

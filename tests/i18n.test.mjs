@@ -17,6 +17,28 @@ export.convert export.engine export.engineSize export.encoding export.cancel exp
 settings.title settings.intro settings.backendUrl settings.backendHint settings.helperHint settings.useHelper settings.apiKey settings.apiKeyHint settings.test settings.testOk settings.testFail settings.save settings.clear settings.close
 errors.cors errors.http errors.notMedia errors.unsupportedUrl errors.noBackend errors.backend errors.backendAuth errors.helperYtdlp errors.helperNotFound errors.helperBlocked errors.picker errors.decode errors.engine errors.memory errors.tooLarge errors.aborted errors.generic
 disclaimer.short footer.source footer.privacy footer.privacyBody
+trim.nudge.startEarlier trim.nudge.startLater trim.nudge.endEarlier trim.nudge.endLater trim.fadeChip.in trim.fadeChip.out trim.fadeChip.off
+preset.alarm preset.alarm.hint preset.iphone.short preset.android.short preset.notify.short preset.alarm.short preset.full.short
+errors.appYtdlp errors.appOffline errors.appBusy errors.memoryApp errors.genericApp errors.saveDenied errors.writeSettingsDenied
+m.back
+m.close
+m.cancel
+m.retry
+m.done
+m.percent
+m.home.inputLabel m.home.paste m.home.go m.home.tile.link m.home.tile.file m.home.shareHint m.home.dropHint m.home.privacy m.home.services m.home.noBackend.title m.home.noBackend.body m.home.getApp m.home.openFile
+m.app.card.title m.app.card.body m.app.card.get m.app.card.dismiss
+m.loading.fetching m.loading.decoding
+m.edit.useAs m.edit.formatChip m.edit.kbps
+m.fade.in m.fade.out m.fade.value m.fade.off
+m.options.title m.options.fadeFine
+m.result.title m.result.rename m.result.save m.result.share m.result.setAs m.result.new m.result.editAgain
+m.saved.file m.saved.music m.saved.ringtones m.saved.notifications m.saved.alarms
+m.setAs.title m.setAs.ringtone m.setAs.notification m.setAs.alarm m.setAs.done.ringtone m.setAs.done.notification m.setAs.done.alarm m.setAs.permission.title m.setAs.permission.body m.setAs.permission.open m.setAs.unsupported m.setAs.openSound
+m.settings.theme m.settings.language m.settings.engine m.settings.engineVersion m.settings.engineUpdate m.settings.engineUpdating m.settings.engineUpdated m.settings.engineFailed m.settings.about m.settings.version m.settings.privacyBody
+m.theme.light m.theme.dark m.theme.system
+m.lang.th m.lang.en
+m.error.unsupportedUrl m.error.noBackend m.error.appYtdlp m.error.appOffline m.error.appBusy m.error.decode m.error.memory m.error.tooLarge m.error.engine m.error.permission m.error.generic m.error.pasteAgain m.error.chooseAnother m.error.shorter m.error.openSettings m.error.updateEngine m.error.details
 `.split(/\s+/).filter(Boolean);
 
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -122,4 +144,29 @@ test('applyTranslations handles data-i18n and data-i18n-attr', () => {
   assert.equal(el1.textContent, en['source.paste']);
   assert.equal(attrs.placeholder, en['source.urlPlaceholder']);
   assert.equal(attrs['aria-label'], en['nav.settings']);
+});
+
+test('phase 2 contract keys keep their exact names and placeholders', () => {
+  for (const dict of [th, en]) {
+    for (const k of ['trim.fadeChip.in', 'trim.fadeChip.out', 'm.fade.value', 'm.percent', 'm.edit.kbps']) {
+      assert.deepEqual(placeholders(dict[k]), ['value'], k);
+    }
+    for (const k of ['trim.nudge.startEarlier', 'trim.nudge.startLater', 'trim.nudge.endEarlier', 'trim.nudge.endLater', 'trim.fadeChip.off',
+      'errors.appYtdlp', 'errors.appOffline', 'errors.saveDenied', 'errors.writeSettingsDenied', 'm.fade.in', 'm.fade.out', 'm.fade.off', 'preset.alarm', 'preset.alarm.hint']) {
+      assert.ok(typeof dict[k] === 'string' && dict[k].length > 0, k);
+    }
+    assert.deepEqual(placeholders(dict['m.settings.version']), ['version']);
+    assert.deepEqual(placeholders(dict['m.settings.engineUpdated']), ['version']);
+    assert.deepEqual(placeholders(dict['m.edit.formatChip']), ['value']);
+  }
+});
+
+test('preset tile labels stay short enough for a 58dp tile at 12px', () => {
+  for (const [name, dict] of [['th', th], ['en', en]]) {
+    for (const id of ['iphone', 'android', 'notify', 'alarm', 'full']) {
+      const label = dict[`preset.${id}.short`];
+      assert.ok(label && label.length <= 16, `${name}: preset.${id}.short too long`);
+      for (const word of label.split(' ')) assert.ok(word.length <= 9, `${name}: "${word}" is too wide for one line`);
+    }
+  }
 });

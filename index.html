@@ -8,8 +8,8 @@
       name="description"
       content="ToneCut: ตัด แปลง และทำริงโทนจากวิดีโอหรือไฟล์เสียงบนเครื่องของคุณ ไม่มีการอัปโหลดไฟล์ | Trim, convert and make ringtones from video or audio, entirely on your device."
     />
-    <meta name="theme-color" content="#F6F6FB" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0E0F14" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" id="meta-theme-light" content="#F6F6FB" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" id="meta-theme-dark" content="#0E0F14" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 
@@ -22,16 +22,35 @@
         } catch (e) {}
       })();
     </script>
+    <!-- Pick the shell before first paint so a phone never flashes the desktop page (src/main.js decides the
+         same way and has the final say). Desktop-only chrome carries class="desktop-only". -->
+    <script>
+      (function () {
+        try {
+          var d = document.documentElement;
+          var q = new URLSearchParams(location.search).get('shell');
+          var cap = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+          var s = cap ? 'app' : q === 'app' || q === 'mobile' || q === 'desktop' ? q
+            : window.matchMedia && matchMedia('(max-width: 640px)').matches ? 'mobile' : 'desktop';
+          d.setAttribute('data-shell', s);
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      [data-shell="app"] .desktop-only,
+      [data-shell="mobile"] .desktop-only { display: none !important; }
+      #shell-mobile[hidden] { display: none; }
+    </style>
 
     <link rel="stylesheet" href="./src/styles/tokens.css" />
     <link rel="stylesheet" href="./src/styles/base.css" />
     <link rel="stylesheet" href="./src/styles/components.css" />
   </head>
   <body>
-    <a class="skip-link" href="#main" data-i18n="skip.link"></a>
+    <a class="skip-link desktop-only" href="#main" data-i18n="skip.link"></a>
 
     <!-- Replaced by src/ui/header.js (same class names, so the pre-JS skeleton looks identical) -->
-    <header id="app-header" class="app-header">
+    <header id="app-header" class="app-header desktop-only">
       <div class="header-inner">
         <div class="header-brand">
           <svg class="header-logo" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">
@@ -47,7 +66,7 @@
       </div>
     </header>
 
-    <main id="main" class="container app-main" tabindex="-1">
+    <main id="main" class="container app-main desktop-only" tabindex="-1">
       <noscript>
         <p class="alert--warn" role="alert">
           ต้องเปิดใช้ JavaScript เพื่อใช้งาน ToneCut / ToneCut needs JavaScript to run.
@@ -128,12 +147,15 @@
       </section>
     </main>
 
-    <dialog id="settings-dialog" class="dialog" data-i18n-attr="aria-label:settings.title"></dialog>
+    <dialog id="settings-dialog" class="dialog desktop-only" data-i18n-attr="aria-label:settings.title"></dialog>
+
+    <!-- Mobile / app shell (src/shell-mobile): mounted by main.js when data-shell is app|mobile -->
+    <div id="shell-mobile" class="shell-mobile" hidden></div>
 
     <div id="toast-region" aria-live="polite" aria-atomic="false"></div>
     <p id="sr-status" class="visually-hidden" role="status"></p>
 
-    <footer id="app-footer" class="app-footer">
+    <footer id="app-footer" class="app-footer desktop-only">
       <div class="container app-footer__inner">
         <p class="app-footer__disclaimer" data-i18n="disclaimer.short"></p>
         <ul class="app-footer__links">

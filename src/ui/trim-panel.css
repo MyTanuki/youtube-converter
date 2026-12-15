@@ -292,9 +292,193 @@
   min-height: 44px;
 }
 
+/* Compact variant (mobile shell) ---------------------------------------- */
+/* One column, 360-412dp. Nothing here applies without .trim-content--compact. */
+.trim-content--compact {
+  min-width: 0;
+}
+
+.trim-content--compact .trim-main {
+  gap: var(--space-4);
+}
+
+/* Room for the half of each 48px handle that overhangs the stage */
+.trim-content--compact .trim-wave {
+  padding: 0 24px;
+}
+
+.trim-content--compact .trim-stage {
+  --trim-wave-h: 120px;
+}
+
+/* >= 48px-wide hit area */
+.trim-content--compact .trim-handle {
+  width: 48px;
+  margin-left: -24px;
+}
+
+/* [-] start [+]  (play)  [-] end [+]
+   At 328px usable width the two 104px nudge pairs + the 56px play button + 2x8px gaps = 280px.
+   Each time value sits above its own [-][+] pair, because a value between the buttons would need
+   >= 48+48+value px per side. */
+.trim-content--compact .trim-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-2);
+}
+
+.trim-content--compact .trim-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.trim-content--compact .trim-side__label {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.3;
+}
+
+.trim-content--compact .trim-side__time {
+  margin-bottom: var(--space-1);
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.trim-content--compact .trim-nudges {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.trim-content--compact .trim-nudge {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0;
+  flex: none;
+  touch-action: manipulation; /* no double-tap zoom while tapping fast */
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.trim-content--compact .trim-nudge svg {
+  width: 24px;
+  height: 24px;
+}
+
+.trim-content--compact .trim-play {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  min-height: 56px;
+  padding: 0;
+  gap: 0;
+  border-radius: 50%;
+  --btn-bg: var(--primary-soft);
+  --btn-bg-hover: var(--primary-soft);
+  --btn-fg: var(--primary-text);
+  --btn-border: var(--primary);
+  touch-action: manipulation;
+}
+
+.trim-content--compact .trim-play__icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+/* Selection length (warning / blocked colouring comes from .trim-duration--*) + playback clock */
+.trim-content--compact .trim-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.trim-content--compact .trim-meta__len {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.trim-content--compact .trim-clock {
+  font-size: var(--fs-sm);
+}
+
+/* Fade chips */
+.trim-content--compact .trim-chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.trim-content--compact .trim-chip {
+  min-height: 48px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  justify-content: center;
+  text-align: center;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.trim-content--compact .trim-chip__icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.trim-content--compact .trim-chip svg {
+  width: 24px;
+  height: 24px;
+}
+
+.trim-content--compact .trim-chip__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Short phones (360x640): a lower waveform and tighter gaps keep the presets and the format chip in view */
+@media (max-height: 700px) {
+  .trim-content--compact .trim-stage {
+    --trim-wave-h: 72px;
+  }
+  .trim-content--compact .trim-main {
+    gap: var(--space-2);
+  }
+  .trim-content--compact .trim-ruler {
+    margin-top: 2px;
+  }
+  .trim-content--compact .trim-side__time {
+    margin-bottom: 0;
+  }
+  .trim-content--compact .trim-chips {
+    gap: var(--space-2);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .trim-handle,
-  .trim-handle::after {
+  .trim-handle::after,
+  .trim-content--compact .trim-nudge,
+  .trim-content--compact .trim-play,
+  .trim-content--compact .trim-chip {
     transition: none;
+  }
+  .trim-content--compact .trim-nudge:active,
+  .trim-content--compact .trim-play:active {
+    transform: none;
   }
 }

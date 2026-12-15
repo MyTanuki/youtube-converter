@@ -35,12 +35,19 @@ test('PRESETS match spec and reference valid formats/bitrates', () => {
     { id: 'iphone', format: 'm4r', bitrate: 256, defaultDuration: 30, maxDuration: 40, fadeIn: 0, fadeOut: 1 },
     { id: 'android', format: 'mp3', bitrate: 192, defaultDuration: 30, maxDuration: 40, fadeIn: 0, fadeOut: 1 },
     { id: 'notify', format: 'ogg', bitrate: 128, defaultDuration: 3, maxDuration: 10, fadeIn: 0, fadeOut: 0.3 },
+    { id: 'alarm', format: 'mp3', bitrate: 192, defaultDuration: 30, maxDuration: 60, fadeIn: 0, fadeOut: 1 },
     { id: 'full', format: 'mp3', bitrate: 192, defaultDuration: null, maxDuration: null, fadeIn: 0, fadeOut: 0 },
   ]);
   for (const p of PRESETS) assert.ok(FORMATS[p.format].bitrates.includes(p.bitrate), p.id);
 });
 
+test('preset order is iphone, android, notify, alarm, full', () => {
+  assert.deepEqual(PRESETS.map((p) => p.id), ['iphone', 'android', 'notify', 'alarm', 'full']);
+});
+
 test('getPreset', () => {
+  assert.equal(getPreset('alarm').format, 'mp3');
+  assert.equal(getPreset('alarm').maxDuration, 60);
   assert.equal(getPreset('iphone').format, 'm4r');
   assert.equal(getPreset('full').defaultDuration, null);
   assert.equal(getPreset('custom'), null);
@@ -65,4 +72,12 @@ test('checkDuration android / notify / full / custom', () => {
   assert.equal(checkDuration('notify', 10.5).level, 'warn');
   assert.deepEqual(checkDuration('full', 99999), { ok: true, level: 'ok' });
   assert.deepEqual(checkDuration('custom', 99999), { ok: true, level: 'ok' });
+});
+
+test('checkDuration alarm: warns above 60 s, never blocks', () => {
+  assert.deepEqual(checkDuration('alarm', 60), { ok: true, level: 'ok' });
+  const warn = checkDuration('alarm', 60.1);
+  assert.deepEqual([warn.ok, warn.level, warn.messageKey], [false, 'warn', 'trim.overLimitSoft']);
+  assert.equal(checkDuration('alarm', 3600).level, 'warn');
+  assert.equal(checkDuration('alarm', 45).level, 'ok');
 });

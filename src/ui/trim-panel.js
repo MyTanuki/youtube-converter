@@ -7,6 +7,10 @@ const MIN_GAP = 0.1; // seconds between start and end
 const BAR_STEP = 4; // css px per waveform bar
 const BAR_WIDTH = 2.5;
 const FALLBACK = { accent: '#FF4D7E', idle: '#C9CBE0' };
+const NUDGE_STEP = 0.1; // compact nudge buttons, seconds per tap
+const NUDGE_HOLD_DELAY = 400; // ms before press-and-hold starts repeating
+const FADE_CYCLE = [1, 2, 3]; // compact fade chips: 0 -> 1 -> 2 -> 3 s -> 0
+const MAX_FADE = 5;
 
 let uid = 0;
 
@@ -17,6 +21,13 @@ const ICON_PLAY =
   '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M8 5.5v13a1 1 0 0 0 1.52.85l10.4-6.5a1 1 0 0 0 0-1.7L9.52 4.65A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>';
 const ICON_PAUSE =
   '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>';
+// Compact-variant glyphs (24x24, stroke currentColor, 2px, round caps). Local on purpose: the
+// shared icons module lands in the same wave, so this file does not import it.
+const SVG_OPEN = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+const ICON_MINUS = `${SVG_OPEN}<path d="M5 12h14"/></svg>`;
+const ICON_PLUS = `${SVG_OPEN}<path d="M5 12h14M12 5v14"/></svg>`;
+const ICON_FADE_IN = `${SVG_OPEN}<path d="M3 19 21 5v14z"/></svg>`;
+const ICON_FADE_OUT = `${SVG_OPEN}<path d="M21 19 3 5v14z"/></svg>`;
 const ICON_WARN =
   '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 3.5 2.8 19.5h18.4L12 3.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.2v.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const ICON_BLOCK =
@@ -25,15 +36,76 @@ const ICON_BLOCK =
 /**
  * Mount the trim panel.
  * @param {HTMLElement} root  #panel-trim
+ * @param {{store:object, actions:object, t:Function, variant?:'full'|'compact'}} deps
+ *   variant 'compact' = mobile shell: nudge buttons + fade chips instead of inputs + sliders.
  * @returns {{destroy():void}}
  */
-export function mount(root, { store, actions, t }) {
+export function mount(root, { store, actions, t, variant }) {
   const id = `trim${++uid}`;
+  const compact = variant === 'compact';
   const host = root.querySelector('[data-trim-body], .card__body') || root;
 
   const el = document.createElement('div');
-  el.className = 'trim-content';
-  el.innerHTML = `
+  el.className = compact ? 'trim-content trim-content--compact' : 'trim-content';
+  el.innerHTML = compact
+    ? `
+    <p class="trim-hint" data-el="hint"></p>
+    <div class="trim-main" data-el="main">
+      <div class="trim-wave">
+        <div class="trim-stage" data-el="stage">
+          <canvas class="trim-canvas" data-el="canvas" aria-hidden="true"></canvas>
+          <div class="trim-skeleton skeleton" data-el="skeleton" aria-hidden="true" hidden></div>
+          <div class="trim-playhead" data-el="playhead" aria-hidden="true" hidden></div>
+          <div class="trim-handle trim-handle--start" data-el="hStart" role="slider" tabindex="0" aria-orientation="horizontal" hidden></div>
+          <div class="trim-handle trim-handle--end" data-el="hEnd" role="slider" tabindex="0" aria-orientation="horizontal" hidden></div>
+        </div>
+        <div class="trim-ruler" data-el="ruler" aria-hidden="true"></div>
+      </div>
+      <div class="trim-controls">
+        <div class="trim-side trim-side--start" role="group" aria-labelledby="${id}-sl">
+          <span class="trim-side__label" id="${id}-sl" data-el="startLabel"></span>
+          <output class="trim-side__time" data-el="startText" aria-live="off"></output>
+          <div class="trim-nudges">
+            <button type="button" class="btn btn--secondary trim-nudge" data-el="startDec">${ICON_MINUS}</button>
+            <button type="button" class="btn btn--secondary trim-nudge" data-el="startInc">${ICON_PLUS}</button>
+          </div>
+        </div>
+        <button type="button" class="btn btn--secondary trim-play" data-el="play">
+          <span class="trim-play__icon" data-el="playIcon"></span>
+          <span class="visually-hidden" data-el="playText"></span>
+        </button>
+        <div class="trim-side trim-side--end" role="group" aria-labelledby="${id}-el">
+          <span class="trim-side__label" id="${id}-el" data-el="endLabel"></span>
+          <output class="trim-side__time" data-el="endText" aria-live="off"></output>
+          <div class="trim-nudges">
+            <button type="button" class="btn btn--secondary trim-nudge" data-el="endDec">${ICON_MINUS}</button>
+            <button type="button" class="btn btn--secondary trim-nudge" data-el="endInc">${ICON_PLUS}</button>
+          </div>
+        </div>
+      </div>
+      <div class="trim-meta">
+        <div class="trim-meta__len">
+          <span class="label" id="${id}-dur-label" data-el="durLabel"></span>
+          <output class="trim-duration" data-el="duration" aria-labelledby="${id}-dur-label"></output>
+        </div>
+        <output class="trim-clock" data-el="clock" aria-live="off"></output>
+      </div>
+      <div class="alert alert--warn trim-msg" data-el="msg" aria-live="polite" hidden>
+        <span class="trim-msg__icon" data-el="msgIcon"></span>
+        <span data-el="msgText"></span>
+      </div>
+      <div class="trim-chips">
+        <button type="button" class="chip trim-chip" data-el="chipIn" aria-pressed="false">
+          <span class="trim-chip__icon" aria-hidden="true">${ICON_FADE_IN}</span>
+          <span class="trim-chip__text" data-el="chipInText"></span>
+        </button>
+        <button type="button" class="chip trim-chip" data-el="chipOut" aria-pressed="false">
+          <span class="trim-chip__icon" aria-hidden="true">${ICON_FADE_OUT}</span>
+          <span class="trim-chip__text" data-el="chipOutText"></span>
+        </button>
+      </div>
+    </div>`
+    : `
     <p class="trim-hint" data-el="hint"></p>
     <div class="trim-main" data-el="main">
       <div class="trim-wave">
@@ -102,6 +174,8 @@ export function mount(root, { store, actions, t }) {
   /* ------------------------------------------------------------------ */
   const durationOf = (s) => (s.media && s.media.duration > 0 ? s.media.duration : 0);
   const gapOf = (dur) => Math.min(MIN_GAP, dur / 2);
+  // Largest allowed fade for a selection of `len` seconds: <= len / 2 and <= 5 s, on the 0.05 grid.
+  const fadeMaxFor = (len) => Math.min(MAX_FADE, Math.floor(Math.max(0, len) / 2 / 0.05 + 1e-9) * 0.05);
 
   function setBound(which, value) {
     const s = store.get();
@@ -271,7 +345,9 @@ export function mount(root, { store, actions, t }) {
 
   function updatePlayButton() {
     q.playIcon.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
-    q.playText.textContent = t(playing ? 'trim.pause' : 'trim.play');
+    const label = t(playing ? 'trim.pause' : 'trim.play');
+    q.playText.textContent = label;
+    if (compact) q.play.setAttribute('data-tooltip', label); // icon-only in compact
   }
 
   function stopPlayback() {
@@ -302,9 +378,12 @@ export function mount(root, { store, actions, t }) {
     snap = null;
     const was = playing;
     playing = false;
+    // Pause = stop: the playhead snaps back to the selection start, where the read-out also points
+    const st = store.get();
     q.playhead.hidden = true;
+    if (st.media && st.media.duration > 0) q.playhead.style.left = `${(st.trim.start / st.media.duration) * 100}%`;
     if (was) updatePlayButton();
-    updateClock(store.get().trim.start);
+    updateClock(st.trim.start);
   }
 
   // Current position (seconds into the track) of the running preview.
@@ -574,17 +653,138 @@ export function mount(root, { store, actions, t }) {
       input.value = formatTime(store.get().trim[which]);
     });
   }
-  wireTimeInput(q.startInput, 'start');
-  wireTimeInput(q.endInput, 'end');
 
-  q.fadeIn.addEventListener('input', () => actions.setTrim({ fadeIn: Number(q.fadeIn.value) }));
-  q.fadeOut.addEventListener('input', () => actions.setTrim({ fadeOut: Number(q.fadeOut.value) }));
+  if (!compact) {
+    wireTimeInput(q.startInput, 'start');
+    wireTimeInput(q.endInput, 'end');
 
-  q.reset.addEventListener('click', () => {
-    const dur = durationOf(store.get());
-    if (!dur) return;
-    actions.setTrim({ start: 0, end: dur, fadeIn: 0, fadeOut: 0 });
-  });
+    q.fadeIn.addEventListener('input', () => actions.setTrim({ fadeIn: Number(q.fadeIn.value) }));
+    q.fadeOut.addEventListener('input', () => actions.setTrim({ fadeOut: Number(q.fadeOut.value) }));
+
+    q.reset.addEventListener('click', () => {
+      const dur = durationOf(store.get());
+      if (!dur) return;
+      actions.setTrim({ start: 0, end: dur, fadeIn: 0, fadeOut: 0 });
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Compact variant: nudge buttons (tap + press-and-hold) and fade chips */
+  /* ------------------------------------------------------------------ */
+  const holds = new Set(); // stop() of every nudge button, so destroy()/disable can clear timers
+
+  function stopAllHolds() {
+    holds.forEach((stop) => stop());
+  }
+
+  function wireNudge(btn, which, dir) {
+    let timer = 0;
+    let active = false;
+    let count = 0;
+    let pointerId = null;
+    let kbd = false; // a keydown already handled this activation (suppresses the synthesized click)
+
+    // One step; returns false when the bound did not move (limit reached or no media).
+    const bump = () => {
+      const s = store.get();
+      if (!durationOf(s)) return false;
+      const before = s.trim[which];
+      setBound(which, before + dir * NUDGE_STEP);
+      return store.get().trim[which] !== before;
+    };
+    const stop = () => {
+      clearTimeout(timer);
+      timer = 0;
+      active = false;
+      count = 0;
+      pointerId = null;
+    };
+    const repeat = () => {
+      if (!active) return;
+      if (!bump()) {
+        stop(); // reached the limit: nothing more to repeat
+        return;
+      }
+      count++;
+      timer = setTimeout(repeat, count < 6 ? 80 : count < 16 ? 50 : 30); // accelerates
+    };
+    holds.add(stop);
+
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (btn.disabled) return;
+      stop();
+      active = true;
+      pointerId = e.pointerId;
+      bump();
+      timer = setTimeout(repeat, NUDGE_HOLD_DELAY);
+    });
+    const release = (e) => {
+      if (pointerId !== null && e && e.pointerId !== pointerId) return;
+      stop();
+    };
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('pointerleave', release);
+    btn.addEventListener('lostpointercapture', release);
+    btn.addEventListener('blur', () => {
+      stop();
+      kbd = false;
+    });
+    // No long-press context menu on touch (it would cancel the hold)
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // Keyboard: every keydown (incl. the OS key-repeat while held) is one step.
+    btn.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+      e.preventDefault();
+      kbd = true;
+      if (!btn.disabled) bump();
+    });
+    btn.addEventListener('keyup', () => {
+      setTimeout(() => {
+        kbd = false;
+      }, 0); // after the click the browser may still synthesize on keyup
+    });
+    // Assistive-tech activation (no pointer, no key): detail === 0 and no keydown seen.
+    btn.addEventListener('click', (e) => {
+      if (e.detail !== 0 || kbd) return;
+      bump();
+    });
+  }
+
+  // Cycle 0 -> 1 -> 2 -> 3 s -> 0, clamped to the fade rule (<= selection / 2, <= 5 s).
+  function cycleFade(key) {
+    const s = store.get();
+    if (!durationOf(s)) return;
+    const cur = s.trim[key];
+    const max = fadeMaxFor(s.trim.end - s.trim.start);
+    const next = FADE_CYCLE.find((v) => v > cur + 1e-6);
+    let v = next === undefined ? 0 : Math.min(next, max);
+    if (v > 0 && v <= cur + 1e-6) v = 0; // cannot grow any further: wrap around
+    actions.setTrim({ [key]: round2(v) });
+  }
+
+  function renderChip(btn, textEl, kind, labelKey, value, disabled) {
+    // the unit comes from the locale (m.fade.value = '{value} s' / '{value} วิ')
+    const valueText = value > 0 ? t('m.fade.value', { value: round2(value) }) : null;
+    const text = valueText ? t(`trim.fadeChip.${kind}`, { value: valueText }) : t('trim.fadeChip.off');
+    textEl.textContent = text;
+    btn.setAttribute('aria-pressed', value > 0 ? 'true' : 'false');
+    // The glyph is decorative, so name the chip by what it controls plus its value.
+    btn.setAttribute('aria-label', `${t(labelKey)}: ${valueText || t('trim.fadeChip.off')}`);
+    btn.setAttribute('data-tooltip', t(labelKey));
+    btn.disabled = disabled;
+  }
+
+  if (compact) {
+    wireNudge(q.startDec, 'start', -1);
+    wireNudge(q.startInc, 'start', 1);
+    wireNudge(q.endDec, 'end', -1);
+    wireNudge(q.endInc, 'end', 1);
+    q.chipIn.addEventListener('click', () => cycleFade('fadeIn'));
+    q.chipOut.addEventListener('click', () => cycleFade('fadeOut'));
+  }
 
   /* ------------------------------------------------------------------ */
   /* Rendering                                                           */
@@ -594,9 +794,23 @@ export function mount(root, { store, actions, t }) {
     q.startLabel.textContent = t('trim.start');
     q.endLabel.textContent = t('trim.end');
     q.durLabel.textContent = t('trim.duration');
-    q.fadeInLabel.textContent = t('trim.fadeIn');
-    q.fadeOutLabel.textContent = t('trim.fadeOut');
-    q.reset.textContent = t('trim.reset');
+    if (compact) {
+      const nudges = [
+        [q.startDec, 'trim.nudge.startEarlier'],
+        [q.startInc, 'trim.nudge.startLater'],
+        [q.endDec, 'trim.nudge.endEarlier'],
+        [q.endInc, 'trim.nudge.endLater'],
+      ];
+      for (const [b, key] of nudges) {
+        const text = t(key);
+        b.setAttribute('aria-label', text);
+        b.setAttribute('data-tooltip', text);
+      }
+    } else {
+      q.fadeInLabel.textContent = t('trim.fadeIn');
+      q.fadeOutLabel.textContent = t('trim.fadeOut');
+      q.reset.textContent = t('trim.reset');
+    }
     q.hStart.setAttribute('aria-label', t('trim.handleStart'));
     q.hEnd.setAttribute('aria-label', t('trim.handleEnd'));
     updatePlayButton();
@@ -645,11 +859,16 @@ export function mount(root, { store, actions, t }) {
     q.hStart.hidden = disabled;
     q.hEnd.hidden = disabled;
     q.play.disabled = disabled || !(media && media.audioBuffer);
-    q.reset.disabled = disabled;
-    q.startInput.disabled = disabled;
-    q.endInput.disabled = disabled;
-    q.fadeIn.disabled = disabled;
-    q.fadeOut.disabled = disabled;
+    if (compact) {
+      for (const b of [q.startDec, q.startInc, q.endDec, q.endInc]) b.disabled = disabled;
+      if (disabled) stopAllHolds();
+    } else {
+      q.reset.disabled = disabled;
+      q.startInput.disabled = disabled;
+      q.endInput.disabled = disabled;
+      q.fadeIn.disabled = disabled;
+      q.fadeOut.disabled = disabled;
+    }
 
     // Handles (positions + ARIA)
     if (has) {
@@ -667,10 +886,16 @@ export function mount(root, { store, actions, t }) {
       q.hEnd.setAttribute('aria-valuetext', formatTime(end));
     }
 
-    // Numeric inputs (don't clobber what the user is typing)
-    const active = document.activeElement;
-    if (active !== q.startInput) q.startInput.value = has ? formatTime(start) : '';
-    if (active !== q.endInput) q.endInput.value = has ? formatTime(end) : '';
+    if (compact) {
+      // Read-only time text between the nudge buttons
+      q.startText.textContent = has ? formatTime(start) : '–';
+      q.endText.textContent = has ? formatTime(end) : '–';
+    } else {
+      // Numeric inputs (don't clobber what the user is typing)
+      const active = document.activeElement;
+      if (active !== q.startInput) q.startInput.value = has ? formatTime(start) : '';
+      if (active !== q.endInput) q.endInput.value = has ? formatTime(end) : '';
+    }
 
     // Duration read-out + limit warning
     const len = has ? Math.max(0, end - start) : 0;
@@ -703,16 +928,21 @@ export function mount(root, { store, actions, t }) {
     }
 
     // Fades: the slider range follows the selection (fade <= (end-start)/2, <= 5 s); set max first
-    const fadeMax = has ? Math.min(5, Math.floor(Math.max(0, end - start) / 2 / 0.05 + 1e-9) * 0.05) : 5;
-    const fadeMaxStr = String(Math.round(fadeMax * 100) / 100);
-    q.fadeIn.max = fadeMaxStr;
-    q.fadeOut.max = fadeMaxStr;
-    if (Number(q.fadeIn.value) !== fadeIn) q.fadeIn.value = String(fadeIn);
-    if (Number(q.fadeOut.value) !== fadeOut) q.fadeOut.value = String(fadeOut);
-    q.fadeInVal.textContent = fmtFade(fadeIn);
-    q.fadeOutVal.textContent = fmtFade(fadeOut);
-    q.fadeIn.setAttribute('aria-valuetext', fmtFade(fadeIn));
-    q.fadeOut.setAttribute('aria-valuetext', fmtFade(fadeOut));
+    if (compact) {
+      renderChip(q.chipIn, q.chipInText, 'in', 'trim.fadeIn', fadeIn, disabled);
+      renderChip(q.chipOut, q.chipOutText, 'out', 'trim.fadeOut', fadeOut, disabled);
+    } else {
+      const fadeMax = has ? fadeMaxFor(end - start) : 5;
+      const fadeMaxStr = String(Math.round(fadeMax * 100) / 100);
+      q.fadeIn.max = fadeMaxStr;
+      q.fadeOut.max = fadeMaxStr;
+      if (Number(q.fadeIn.value) !== fadeIn) q.fadeIn.value = String(fadeIn);
+      if (Number(q.fadeOut.value) !== fadeOut) q.fadeOut.value = String(fadeOut);
+      q.fadeInVal.textContent = fmtFade(fadeIn);
+      q.fadeOutVal.textContent = fmtFade(fadeOut);
+      q.fadeIn.setAttribute('aria-valuetext', fmtFade(fadeIn));
+      q.fadeOut.setAttribute('aria-valuetext', fmtFade(fadeOut));
+    }
 
     // Waveform
     if (media !== last.media || start !== last.start || end !== last.end) {
@@ -737,6 +967,8 @@ export function mount(root, { store, actions, t }) {
   /* ------------------------------------------------------------------ */
   function destroy() {
     unsubscribe();
+    stopAllHolds();
+    holds.clear();
     window.removeEventListener('langchange', onLang);
     window.removeEventListener('resize', onWinResize);
     if (resizeObs) resizeObs.disconnect();

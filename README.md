@@ -13,6 +13,7 @@
 - รองรับ MP3, M4A, M4R, WAV, OGG, FLAC และ Opus
 - สลับภาษาไทย / อังกฤษ และธีมสว่าง / มืด
 - ประมวลผลบนเครื่องของคุณ ไม่มีการอัปโหลดไฟล์ไปยังเซิร์ฟเวอร์
+- แอป Android (ไฟล์ APK) ติดตั้งเองจาก GitHub Releases ดูหัวข้อ "แอป Android"
 
 ## วิธีการทำงาน
 ToneCut ใช้ [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) (single-thread) ทำงานในเบราว์เซอร์ ครั้งแรกที่ใช้งานจะดาวน์โหลดเอนจินประมาณ 31 MB และแคชไว้ในเครื่องสำหรับครั้งถัดไป
@@ -100,6 +101,60 @@ iwr https://raw.githubusercontent.com/MyTanuki/youtube-converter/main/helper/ton
   - หากตั้ง API key ให้กรอกในหน้า Settings ด้วย
 - cobalt สาธารณะจะใช้กับเว็บแบบ static นี้ไม่ได้
 
+## แอป Android
+ToneCut มีแอป Android (ไฟล์ APK) ที่ทำงานเหมือนเว็บ แต่อยู่ในเครื่องและใช้ได้แม้ออฟไลน์ ตัดเสียง แปลงไฟล์ และตั้งเป็นริงโทนได้บนมือถือ นอกจากนี้ยังดึงเสียงจากลิงก์ YouTube และแพลตฟอร์มอื่นได้เองบนเครื่อง โดยไม่ต้องมีตัวช่วยหรือเซิร์ฟเวอร์ (ใช้ yt-dlp ที่อยู่ในแอป) หน้าจอออกแบบใหม่สำหรับมือถือ ใช้ไอคอนแทนเมนู ไฟล์ถูกประมวลผลบนเครื่อง ไม่อัปโหลดไปไหน
+
+แอปนี้แจกเป็น APK ผ่าน GitHub Releases เท่านั้น (**ไม่อยู่ใน Google Play**) ต้องติดตั้งเอง
+
+### ติดตั้ง
+1. บนมือถือ เปิด `https://github.com/MyTanuki/youtube-converter/releases/latest` แล้วดาวน์โหลด `ToneCut-<เวอร์ชัน>-arm64-v8a.apk` (มือถือส่วนใหญ่ตั้งแต่ราวปี 2018 ใช้ตัวนี้ มือถือ 32 บิตรุ่นเก่ามากใช้ `armeabi-v7a`) และ `SHA256SUMS.txt`
+2. แตะไฟล์ APK ถ้า Android ขึ้นว่าไม่อนุญาตให้ติดตั้งจากแหล่งนี้ ให้แตะ **การตั้งค่า** แล้วเปิด **อนุญาตจากแหล่งนี้** ให้เบราว์เซอร์หรือตัวจัดการไฟล์ที่คุณใช้ดาวน์โหลด (ปิดอีกครั้งหลังติดตั้งได้)
+3. ถ้ามีข้อความว่านักพัฒนายังไม่ได้ยืนยันตัวตน: Google เริ่มบังคับให้ลงทะเบียนนักพัฒนาในไทยตั้งแต่ 2026-09-30 แอปที่ไม่ได้ลงทะเบียนยังติดตั้งได้ด้วย **"advanced flow"** ของ Google (ขั้นตอนสำหรับผู้ใช้ขั้นสูง ทำตามที่เครื่องแจ้ง อาจมีช่วงรอ) หรือติดตั้งผ่าน **adb** จากคอมพิวเตอร์ (เปิด USB debugging แล้วรัน `adb install -r ToneCut-<เวอร์ชัน>-arm64-v8a.apk`) **รายละเอียดนี้เปลี่ยนได้ ให้ตรวจเอกสารของ Google ฉบับปัจจุบัน** (ดู `docs/ANDROID-RELEASE.md`)
+4. กด **ติดตั้ง** แล้วเปิดแอป
+
+**ตรวจไฟล์ก่อนติดตั้ง (SHA-256):** เทียบค่าแฮชของ APK กับ `SHA256SUMS.txt` บนหน้า Release ใน Windows ใช้ `certutil -hashfile ToneCut-<เวอร์ชัน>-arm64-v8a.apk SHA256` (หรือ PowerShell `Get-FileHash`) ใน Linux/macOS ใช้ `sha256sum` หรือ `shasum -a 256` ค่าต้องตรงกัน หน้า Release ยังแสดงลายนิ้วมือใบรับรอง SHA-256 ของคีย์ที่ใช้เซ็นด้วย
+
+### อัปเดต
+ดาวน์โหลด APK เวอร์ชันใหม่แล้วติดตั้งทับของเดิม ได้โดยไม่ต้องถอนการติดตั้ง (เซ็นด้วยคีย์เดิมเสมอ) ถ้าติดตั้งทับไม่ได้ แปลว่าไฟล์ไม่ได้เซ็นด้วยคีย์เดียวกัน อย่าติดตั้ง
+
+### ใช้งานครั้งแรก
+- **ลิงก์ YouTube:** เอนจินดาวน์โหลด (yt-dlp) ในแอปอาจเก่ากว่าที่ YouTube รองรับ ครั้งแรกให้เปิด **การตั้งค่า (ไอคอนเฟือง) → เอนจินดาวน์โหลด → อัปเดต (Update engine)** ต้องต่ออินเทอร์เน็ต แอปจะดาวน์โหลด yt-dlp รุ่นเสถียรจาก GitHub ของ yt-dlp เฉพาะเมื่อคุณกดเท่านั้น ถ้าลิงก์ YouTube ดึงไม่ได้ในภายหลัง ให้ลองอัปเดตเอนจินอีกครั้ง (ชื่อปุ่มบนหน้าจออาจต่างจากนี้เล็กน้อย)
+- **แชร์จากแอป YouTube:** ในแอป YouTube กด **แชร์** แล้วเลือก **ToneCut** (อาจอยู่ใน "เพิ่มเติม") แอปจะเปิดและเริ่มโหลดลิงก์ให้เอง แชร์ไฟล์เสียงหรือวิดีโอจากแอป Files/แกลเลอรีมาที่ ToneCut ได้เช่นกัน
+- **ไฟล์ในเครื่อง:** แตะ **ไฟล์** แล้วเลือกไฟล์เสียงหรือวิดีโอ
+- ตัดช่วงด้วย waveform เลือกการใช้งาน (ริงโทน iPhone, ริงโทน Android, เสียงแจ้งเตือน, นาฬิกาปลุก, เพลงเต็ม) แล้วกด **แปลง**
+
+### ไฟล์ถูกบันทึกที่ไหน
+เมื่อกด **บันทึก** แอปเก็บเข้าคลังสื่อของระบบ จึงมองเห็นในแอปเพลงและในตัวเลือกเสียงของระบบ
+
+| ประเภท | โฟลเดอร์ |
+|---|---|
+| ริงโทน (iPhone M4R / Android) | `Ringtones` |
+| เสียงแจ้งเตือน | `Notifications` |
+| นาฬิกาปลุก | `Alarms` |
+| เพลงเต็ม / อื่น ๆ | `Music/ToneCut` |
+
+ตั้งเป็นริงโทนในเครื่อง: การตั้งค่า → เสียง → ริงโทน แล้วเลือกไฟล์ (หรือใช้ปุ่ม **ตั้งเป็น...** ในแอป เมื่อมี ซึ่งต้องอนุญาต "แก้ไขการตั้งค่าระบบ" ครั้งหนึ่ง และบางยี่ห้อ/เครื่องสองซิมต้องตั้งเพิ่มเองในการตั้งค่าเสียง)
+
+### ถอนการติดตั้ง
+การตั้งค่า → แอป → ToneCut → ถอนการติดตั้ง โดยปกติไฟล์ที่บันทึกไว้ในโฟลเดอร์ข้างต้นยังอยู่ในเครื่อง ลบเองได้ในแอป Files
+
+### ขนาดไฟล์ APK
+| ไฟล์ | ขนาด |
+|---|---|
+| `arm64-v8a` | วัดใน CI (ดู Job summary ของ workflow และหน้า Release) |
+| `armeabi-v7a` | วัดใน CI (ดู Job summary ของ workflow และหน้า Release) |
+
+(ประมาณการก่อนวัดจริง ราว 30-34 MB ต่อไฟล์ เมื่อวัดแล้วจะมาแทนที่ในตารางนี้)
+
+### ข้อควรทราบทางกฎหมาย
+- ใช้กับเนื้อหาที่คุณเป็นเจ้าของหรือได้รับอนุญาตเท่านั้น การดาวน์โหลดจาก YouTube อาจขัดกับข้อกำหนดการใช้งานของ YouTube
+- แอปนี้ **ไม่ได้แจกจ่ายผ่าน Google Play** เพราะ Play ไม่ยอมรับแอปดาวน์โหลด YouTube ติดตั้งเองโดยรับความเสี่ยงของคุณเอง
+- yt-dlp ที่อยู่ในแอปทำงานบนเครื่องคุณ ไม่ผ่านเซิร์ฟเวอร์ของ ToneCut และไม่ถอด DRM
+
+### สำหรับผู้ดูแล / นักพัฒนา
+- สร้าง APK ด้วย GitHub Actions เท่านั้น (`.github/workflows/android.yml`) บนเครื่องนี้ไม่ต้องมี Android SDK push tag `v*` เพื่อออก release วิธีสร้างคีย์เซ็นแอปและออก release ดู [`docs/ANDROID-RELEASE.md`](docs/ANDROID-RELEASE.md)
+- รายการทดสอบบนมือถือจริง: [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md)
+
 ## วิธีตั้งเป็นริงโทน
 - **iPhone:** ใช้ GarageBand หรือ Finder (macOS) / iTunes (Windows) เพื่อซิงก์ไฟล์ .m4r ไปยังเครื่อง
 - **Android:** การตั้งค่า → เสียง → ริงโทน แล้วเลือกไฟล์ที่ดาวน์โหลดมา
@@ -141,6 +196,7 @@ npm test         # รัน unit tests (node:test)
 - Formats: MP3, M4A, M4R, WAV, OGG, FLAC, Opus
 - Thai / English interface, light / dark theme
 - Processed on your device; your files are never uploaded to ToneCut's servers
+- Android app (APK) installed from GitHub Releases, see the "Android app" section
 
 ## How it works
 ToneCut runs [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) (single-thread) in the browser. The first load downloads an engine of about 31 MB, which is then cached for later visits.
@@ -227,6 +283,60 @@ Open the web app and click **Connect helper**. Keep this terminal window open wh
   - Use `CORS_WILDCARD=1` (default), or `CORS_WILDCARD=0` with `CORS_URL=https://<owner>.github.io`.
   - If you set an API key, enter it in Settings too.
 - A public cobalt instance will not work from this static site.
+
+## Android app
+ToneCut has an Android app (an APK file) that works like the website but lives on your phone and works offline. You can trim audio, convert it and set it as a ringtone. It can also fetch audio from YouTube and other platform links by itself, with no helper or server (it ships yt-dlp inside the app). The screens are redesigned for phones, with icons instead of menus. Files are processed on your device and not uploaded anywhere.
+
+The app is distributed as an APK on GitHub Releases only (**not on Google Play**), so you install it yourself.
+
+### Install
+1. On your phone open `https://github.com/MyTanuki/youtube-converter/releases/latest` and download `ToneCut-<version>-arm64-v8a.apk` (most phones since about 2018; very old 32-bit phones use `armeabi-v7a`) and `SHA256SUMS.txt`.
+2. Tap the APK. If Android says installing from this source is not allowed, tap **Settings** and turn on **Allow from this source** for the browser or file manager you used to download it (you can turn it off again afterwards).
+3. If you see a message that the developer is not verified: Google began requiring developer registration in Thailand on 2026-09-30. Apps that are not registered can still be installed with Google's **"advanced flow"** (a path for power users; follow what the phone shows, a waiting period may apply) or with **adb** from a computer (turn on USB debugging, then run `adb install -r ToneCut-<version>-arm64-v8a.apk`). **These rules can change, so check Google's current documentation** (see `docs/ANDROID-RELEASE.md`).
+4. Tap **Install**, then open the app.
+
+**Verify the download (SHA-256):** compare the hash of the APK with `SHA256SUMS.txt` on the Release page. On Windows use `certutil -hashfile ToneCut-<version>-arm64-v8a.apk SHA256` (or PowerShell `Get-FileHash`); on Linux/macOS use `sha256sum` or `shasum -a 256`. The values must match. The Release page also shows the SHA-256 fingerprint of the signing certificate.
+
+### Update
+Download the newer APK and install it over the old one. You do not need to uninstall (releases are always signed with the same key). If it will not install over the old app, the file was not signed with the same key: do not install it.
+
+### First run
+- **YouTube links:** the downloader engine (yt-dlp) bundled in the app may be older than what YouTube currently accepts. On first use open **Settings (gear icon), then the download engine row, then Update engine**. This needs internet. The app downloads the stable yt-dlp release from yt-dlp's GitHub only when you tap the button. If YouTube links stop working later, update the engine again (the on-screen label may differ slightly).
+- **Share from the YouTube app:** in YouTube tap **Share** and pick **ToneCut** (it may be under "More"). The app opens and starts loading the link. You can also share an audio or video file from Files or Gallery to ToneCut.
+- **Local file:** tap **File** and pick an audio or video file.
+- Trim with the waveform, choose what it is for (iPhone ringtone, Android ringtone, notification, alarm, full song), then tap **Convert**.
+
+### Where files are saved
+When you tap **Save**, the app adds the file to the system media library, so it shows up in music apps and in the system sound pickers.
+
+| Kind | Folder |
+|---|---|
+| Ringtones (iPhone M4R / Android) | `Ringtones` |
+| Notification sounds | `Notifications` |
+| Alarms | `Alarms` |
+| Full song / other | `Music/ToneCut` |
+
+To use a clip as your ringtone: Settings, Sound, Ringtone, then choose it (or use the in-app **Set as...** button when available; it needs the "Modify system settings" permission once, and some brands or dual-SIM phones need a manual step in their sound settings).
+
+### Uninstall
+Settings, Apps, ToneCut, Uninstall. Files you saved to the folders above normally stay on the phone; delete them in the Files app if you want.
+
+### APK size
+| File | Size |
+|---|---|
+| `arm64-v8a` | measured in CI (see the workflow's job summary and the Release page) |
+| `armeabi-v7a` | measured in CI (see the workflow's job summary and the Release page) |
+
+(Pre-measurement estimate: about 30-34 MB per file. Real numbers will replace this table.)
+
+### Legal
+- Use only with content you own or have permission to use. Downloading from YouTube may violate YouTube's Terms of Service.
+- The app is **not distributed on Google Play**, because Play does not accept YouTube downloaders. Install it at your own risk.
+- The bundled yt-dlp runs on your phone, not through any ToneCut server, and does not circumvent DRM.
+
+### For maintainers and developers
+- APKs are built only by GitHub Actions (`.github/workflows/android.yml`); no Android SDK is needed on your machine. Push a `v*` tag to cut a release. For creating the signing key and cutting a release see [`docs/ANDROID-RELEASE.md`](docs/ANDROID-RELEASE.md).
+- Real-device test checklist: [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md)
 
 ## Ringtone how-to
 - **iPhone:** use GarageBand, or Finder (macOS) / iTunes (Windows), to sync the .m4r file to your phone.

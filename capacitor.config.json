@@ -1,0 +1,11 @@
+{
+  "appId": "io.github.mytanuki.tonecut",
+  "appName": "ToneCut",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

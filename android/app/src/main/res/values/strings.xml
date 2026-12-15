@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ToneCut</string>
+    <string name="title_activity_main">ToneCut</string>
+    <string name="package_name">io.github.mytanuki.tonecut</string>
+    <string name="custom_url_scheme">io.github.mytanuki.tonecut</string>
+</resources>

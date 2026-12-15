@@ -1,0 +1,478 @@
+name: Android APK
+
+# Builds the ToneCut Android app (Capacitor 9 + Kotlin plugin).
+#   - pull_request  : debug-signed build, never touches secrets
+#   - workflow_dispatch : signed build when the four signing secrets exist (no Release)
+#   - push tag v*   : signed build + GitHub Release (APKs + SHA256SUMS.txt)
+# The GitHub Pages workflow (deploy.yml) is separate and untouched.
+#
+# Action versions are pinned by MAJOR tag (verified 2026-12-16, see docs/PHASE2-PLAN.md
+# section 9.6). Pinning every action to a full commit SHA is a supply-chain hardening option
+# (e.g. managed by Dependabot); major tags were chosen here for readability.
+#
+# Signing secrets (repo -> Settings -> Secrets and variables -> Actions), see docs/ANDROID-RELEASE.md:
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      run_smoke:
+        description: 'Also run the emulator smoke test (slow, optional)'
+        type: boolean
+        default: false
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - 'android/**'
+      - 'src/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/**'
+      - 'vite.config.js'
+      - 'capacitor.config.json'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
+
+# Never cancel a tag/dispatch run (a release must finish); superseded PR runs are cancelled.
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  APP_ID: io.github.mytanuki.tonecut
+
+jobs:
+  # ---------------------------------------------------------------------------
+  build:
+    name: Build APKs
+    # A PR "labeled" event only matters when the label is the emulator-smoke opt-in.
+    if: >-
+      github.event_name != 'pull_request'
+      || github.event.action != 'labeled'
+      || github.event.label.name == 'emulator-smoke'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      signed: ${{ steps.signing.outputs.enabled }}
+      version: ${{ steps.ver.outputs.version }}
+    env:
+      OUT: ${{ github.workspace }}/out
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Read version (package.json is the single source)
+        id: ver
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="$(jq -r .version package.json)"
+          # versionCode = major*10000 + minor*100 + patch (same formula as android/app/build.gradle)
+          IFS='.-+' read -r MA MI PA _ <<< "$VERSION"
+          CODE=$(( 10#$MA * 10000 + 10#$MI * 100 + 10#$PA ))
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "package.json version $VERSION -> versionCode $CODE"
+          if [ "$REF_TYPE" = "tag" ] && [ "$REF_NAME" != "v$VERSION" ]; then
+            echo "::error::Tag $REF_NAME does not match package.json version $VERSION (expected v$VERSION). Bump package.json first."
+            exit 1
+          fi
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test (web)
+        run: npm test
+
+      - name: Setup Java (Temurin 21)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # platforms;android-37 matches compileSdk/targetSdk 37 in android/variables.gradle.
+      # build-tools is deliberately not pinned: AGP 9.4.1 installs the version it needs
+      # (licenses are accepted by this action). Add 'build-tools;<ver>' here to pin it.
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build web bundle for the app and sync Capacitor
+        run: npm run build:app
+
+      # Signing is only attempted for tag / dispatch runs. Pull requests (even from this repo)
+      # never read the secrets, so PR code cannot exfiltrate them. Forks have no secrets and
+      # therefore get a debug-signed build only. Secret values are never printed.
+      - name: Prepare release keystore (only when all four secrets exist)
+        id: signing
+        if: github.event_name != 'pull_request'
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          REF_TYPE: ${{ github.ref_type }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ] || [ -z "$KS_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            if [ "$REF_TYPE" = "tag" ] && [ "$REPO" = "MyTanuki/youtube-converter" ]; then
+              echo "::error::Release tag pushed but the signing secrets are missing. See docs/ANDROID-RELEASE.md."
+              exit 1
+            fi
+            echo "::warning::Signing secrets not available: building a debug-signed APK only (no GitHub Release)."
+            exit 0
+          fi
+          umask 077
+          KS_FILE="$RUNNER_TEMP/tonecut-release.jks"
+          if ! printf '%s' "$KS_B64" | tr -d ' \r\n' | base64 -d > "$KS_FILE" 2>/dev/null; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not valid base64."
+            exit 1
+          fi
+          # Early, quiet check that the keystore opens with the given password and has the alias.
+          if ! keytool -list -keystore "$KS_FILE" -alias "$KS_ALIAS" -storepass:env KS_PASS > /dev/null 2>&1; then
+            echo "::error::Keystore could not be opened with ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS."
+            exit 1
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "keystore_path=$KS_FILE" >> "$GITHUB_OUTPUT"
+          echo "Release keystore decoded; the release APKs will be signed with it."
+
+      # Passwords are given to this one step only (not exported to the rest of the job).
+      - name: Gradle unit tests + assembleRelease
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ steps.signing.outputs.enabled == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ steps.signing.outputs.enabled == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ steps.signing.outputs.enabled == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew testReleaseUnitTest assembleRelease --stacktrace
+
+      - name: Remove keystore from the runner
+        if: always() && steps.signing.outputs.keystore_path != ''
+        env:
+          KS_FILE: ${{ steps.signing.outputs.keystore_path }}
+        run: rm -f "$KS_FILE"
+
+      - name: Collect and rename APKs
+        id: collect
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          SIGNED: ${{ steps.signing.outputs.enabled }}
+        run: |
+          set -euo pipefail
+          SUFFIX=""
+          [ "$SIGNED" = "true" ] || SUFFIX="-debugkey"
+          mkdir -p "$OUT/release" "$OUT/emulator"
+          mapfile -t FOUND < <(find android/app/build/outputs/apk -name '*.apk' | sort)
+          if [ "${#FOUND[@]}" -eq 0 ]; then
+            echo "::error::No APK found under android/app/build/outputs/apk"
+            exit 1
+          fi
+          for f in "${FOUND[@]}"; do
+            case "$f" in
+              *arm64-v8a*)   abi=arm64-v8a ;;
+              *armeabi-v7a*) abi=armeabi-v7a ;;
+              *x86_64*)      abi=x86_64 ;;
+              *) echo "::warning::Skipping APK with unknown ABI: $f"; continue ;;
+            esac
+            name="ToneCut-${VERSION}-${abi}${SUFFIX}.apk"
+            if [ "$abi" = "x86_64" ]; then dest="$OUT/emulator"; else dest="$OUT/release"; fi
+            cp "$f" "$dest/$name"
+            echo "$f -> $dest/$name"
+          done
+          # Only these two are release assets; x86_64 is for the optional emulator job.
+          for abi in arm64-v8a armeabi-v7a; do
+            test -f "$OUT/release/ToneCut-${VERSION}-${abi}${SUFFIX}.apk" \
+              || { echo "::error::Missing $abi APK"; exit 1; }
+          done
+          echo "== APK sizes =="
+          ls -l "$OUT/release" "$OUT/emulator"
+          {
+            echo "### APK sizes (version $VERSION)"
+            echo
+            echo "| File | Bytes | MB |"
+            echo "|---|---:|---:|"
+            for f in "$OUT"/release/*.apk "$OUT"/emulator/*.apk; do
+              [ -f "$f" ] || continue
+              b=$(stat -c %s "$f")
+              awk -v n="$(basename "$f")" -v b="$b" 'BEGIN{printf "| %s | %d | %.1f |\n", n, b, b/1048576}'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify APKs (signature, badging, manifest hardening)
+        id: verify
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          CODE: ${{ steps.ver.outputs.code }}
+          SIGNED: ${{ steps.signing.outputs.enabled }}
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          BT="$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -n 1)"
+          echo "Using build-tools: $BT"
+          APKSIGNER="$BT/apksigner"; AAPT2="$BT/aapt2"
+          FAIL=0
+          : > "$RUNNER_TEMP/cert-sha256.txt"
+          for f in "$OUT"/release/*.apk "$OUT"/emulator/*.apk; do
+            [ -f "$f" ] || continue
+            echo "::group::$(basename "$f")"
+            # 1) signature
+            "$APKSIGNER" verify --verbose --print-certs "$f" > "$RUNNER_TEMP/sig.txt" 2>&1 || { cat "$RUNNER_TEMP/sig.txt"; echo "::error::apksigner verify failed for $f"; FAIL=1; }
+            cat "$RUNNER_TEMP/sig.txt"
+            if [ "$SIGNED" = "true" ] && grep -q 'CN=Android Debug' "$RUNNER_TEMP/sig.txt"; then
+              echo "::error::$f is signed with the debug key although release signing was enabled"; FAIL=1
+            fi
+            grep -m1 'Signer #1 certificate SHA-256 digest' "$RUNNER_TEMP/sig.txt" >> "$RUNNER_TEMP/cert-sha256.txt" || true
+            # 2) badging: package / minSdk / targetSdk / versionCode
+            "$AAPT2" dump badging "$f" > "$RUNNER_TEMP/badging.txt"
+            grep -E "^(package|sdkVersion|targetSdkVersion|application-debuggable)" "$RUNNER_TEMP/badging.txt" || true
+            grep -q "^package: name='${APP_ID}'" "$RUNNER_TEMP/badging.txt" || { echo "::error::unexpected package name"; FAIL=1; }
+            grep -q "versionCode='${CODE}'" "$RUNNER_TEMP/badging.txt" || { echo "::error::versionCode is not ${CODE}"; FAIL=1; }
+            grep -Eq "^(sdkVersion|minSdkVersion):'26'" "$RUNNER_TEMP/badging.txt" || { echo "::error::minSdkVersion is not 26"; FAIL=1; }
+            grep -q "^targetSdkVersion:'37'" "$RUNNER_TEMP/badging.txt" || { echo "::error::targetSdkVersion is not 37"; FAIL=1; }
+            if grep -q '^application-debuggable' "$RUNNER_TEMP/badging.txt"; then echo "::error::APK is debuggable"; FAIL=1; fi
+            # 3) manifest hardening (plan C10); skipped with a warning if aapt2 prints nothing
+            "$AAPT2" dump xmltree "$f" --file AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt" 2>/dev/null || true
+            if [ -s "$RUNNER_TEMP/manifest.txt" ]; then
+              grep -Eq 'allowBackup.*=(false|0x0)' "$RUNNER_TEMP/manifest.txt" || { echo "::error::allowBackup is not false"; FAIL=1; }
+              grep -Eq 'usesCleartextTraffic.*=(false|0x0)' "$RUNNER_TEMP/manifest.txt" || { echo "::error::usesCleartextTraffic is not false"; FAIL=1; }
+            else
+              echo "::warning::could not dump AndroidManifest.xml with aapt2; manifest hardening not checked"
+            fi
+            # 4) contents: no remote server.url, no desktop helper files
+            if unzip -p "$f" assets/capacitor.config.json 2>/dev/null | jq -e '.server.url' > /dev/null 2>&1; then
+              echo "::error::capacitor.config.json in the APK sets server.url"; FAIL=1
+            fi
+            if unzip -l "$f" | grep -iE 'tonecut-helper' > /dev/null; then
+              echo "::error::desktop helper files found inside the APK"; FAIL=1
+            fi
+            echo "::endgroup::"
+          done
+          if [ "$FAIL" -ne 0 ]; then exit 1; fi
+          CERT="$(sed -n '1p' "$RUNNER_TEMP/cert-sha256.txt" | sed 's/.*digest: *//')"
+          echo "cert_sha256=$CERT" >> "$GITHUB_OUTPUT"
+          echo "Signing certificate SHA-256: $CERT"
+
+      - name: Create SHA256SUMS.txt and release notes
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          CERT: ${{ steps.verify.outputs.cert_sha256 }}
+        run: |
+          set -euo pipefail
+          cd "$OUT/release"
+          sha256sum ToneCut-*.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          {
+            echo "## ToneCut $VERSION (Android)"
+            echo
+            echo "- Phones from about 2018 onwards: download **arm64-v8a**. Very old 32-bit phones: **armeabi-v7a**."
+            echo "- Check the download against \`SHA256SUMS.txt\` (\`sha256sum -c SHA256SUMS.txt\`, or \`certutil -hashfile <file> SHA256\` on Windows)."
+            echo "- Signing certificate SHA-256: \`$CERT\`. Updates must be signed with the same key."
+            echo "- Sideload only. Use with content you own or have permission to use. See the README for install steps (Google developer verification may apply)."
+            echo
+          } > release-notes.md
+          {
+            echo
+            echo "### SHA256SUMS.txt"
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+            echo "Signing certificate SHA-256: \`$CERT\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload release APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: ToneCut-${{ steps.ver.outputs.version }}-apks
+          path: |
+            ${{ env.OUT }}/release/*.apk
+            ${{ env.OUT }}/release/SHA256SUMS.txt
+            ${{ env.OUT }}/release/release-notes.md
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload x86_64 APK (emulator job only)
+        uses: actions/upload-artifact@v7
+        with:
+          name: ToneCut-${{ steps.ver.outputs.version }}-x86_64-emulator
+          path: ${{ env.OUT }}/emulator/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload R8 mapping (for de-obfuscating crash traces)
+        uses: actions/upload-artifact@v7
+        with:
+          name: ToneCut-${{ steps.ver.outputs.version }}-r8-mapping
+          path: android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload Gradle reports (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gradle-reports
+          path: |
+            android/app/build/reports/**
+            android/app/build/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  release:
+    name: GitHub Release
+    needs: build
+    # Tags only, and only when the build was signed with the real release key
+    # (a debug-signed APK must never be published: later updates could not install over it).
+    if: startsWith(github.ref, 'refs/tags/v') && needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download release APKs
+        uses: actions/download-artifact@v8
+        with:
+          name: ToneCut-${{ needs.build.outputs.version }}-apks
+          path: release
+
+      - name: List files
+        run: ls -l release
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            release/*.apk
+            release/SHA256SUMS.txt
+          body_path: release/release-notes.md
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+
+  # ---------------------------------------------------------------------------
+  smoke:
+    name: Emulator smoke test (optional)
+    needs: build
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.run_smoke)
+      || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'emulator-smoke'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Download x86_64 APK
+        uses: actions/download-artifact@v8
+        with:
+          name: ToneCut-${{ needs.build.outputs.version }}-x86_64-emulator
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The emulator action runs every line of `script:` in its own shell, so the logic lives in
+      # a script file written here and called with one line.
+      - name: Write smoke script
+        env:
+          SCRIPT: ${{ runner.temp }}/smoke.sh
+        run: |
+          cat > "$SCRIPT" <<'SMOKE'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          OUTDIR="$RUNNER_TEMP/smoke"; mkdir -p "$OUTDIR"
+          APK="$(ls "$GITHUB_WORKSPACE"/apk/*.apk | head -n 1)"
+          FAIL=0
+          echo "Installing $APK"
+          adb install -r "$APK" || { echo "::error::adb install failed"; exit 1; }
+          adb logcat -c
+
+          dump_ui() { # $1 = output file
+            adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+            adb exec-out cat /sdcard/ui.xml > "$1" 2>/dev/null || true
+          }
+
+          echo "== 1. launch =="
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$APP_ID" | tee "$OUTDIR/am-launch.txt"
+          grep -q '^Error' "$OUTDIR/am-launch.txt" && { echo "::error::launch failed"; FAIL=1; }
+          FOUND=0
+          for i in $(seq 1 12); do
+            sleep 5
+            dump_ui "$OUTDIR/ui-home.xml"
+            if grep -q "package=\"$APP_ID\"" "$OUTDIR/ui-home.xml" && grep -q 'ToneCut' "$OUTDIR/ui-home.xml"; then FOUND=1; break; fi
+          done
+          adb exec-out screencap -p > "$OUTDIR/home.png" || true
+          if [ "$FOUND" -ne 1 ]; then
+            echo "::error::UI dump does not show package $APP_ID with the text 'ToneCut' after 60 s"
+            head -c 3000 "$OUTDIR/ui-home.xml" || true
+            FAIL=1
+          fi
+
+          echo "== 2. share a YouTube link into the app =="
+          adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://youtu.be/dQw4w9WgXcQ' -p "$APP_ID" | tee "$OUTDIR/am-share.txt"
+          if grep -qE '^Error|unable to resolve' "$OUTDIR/am-share.txt"; then
+            echo "::error::the app did not accept an ACTION_SEND text/plain intent"; FAIL=1
+          fi
+          sleep 10
+          dump_ui "$OUTDIR/ui-share.xml"
+          adb exec-out screencap -p > "$OUTDIR/share.png" || true
+          if [ -z "$(adb shell pidof "$APP_ID" | tr -d '\r')" ]; then
+            echo "::error::app process is not running after the share intent (crash?)"; FAIL=1
+          fi
+
+          echo "== 3. logcat checks =="
+          adb logcat -d -v threadtime > "$OUTDIR/logcat.txt"
+          if grep -E "FATAL EXCEPTION|Process: $APP_ID" "$OUTDIR/logcat.txt" | grep -q .; then
+            echo "::error::crash found in logcat"; grep -E -A8 'FATAL EXCEPTION' "$OUTDIR/logcat.txt" | head -40; FAIL=1
+          fi
+          # WebView console errors from our origin (https://localhost). Note: Capacitor only logs
+          # console output in debug builds unless loggingBehavior is changed, so with a release
+          # APK this check can pass vacuously.
+          grep -E ' E (chromium|Capacitor/Console)|ERROR:CONSOLE|Uncaught' "$OUTDIR/logcat.txt" > "$OUTDIR/console-errors.txt" || true
+          if grep -q 'https://localhost' "$OUTDIR/console-errors.txt"; then
+            echo "::error::WebView console errors from https://localhost:"; grep 'https://localhost' "$OUTDIR/console-errors.txt" | head -20; FAIL=1
+          fi
+          exit "$FAIL"
+          SMOKE
+          chmod +x "$SCRIPT"
+
+      - name: Run emulator (API 35, x86_64)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash ${{ runner.temp }}/smoke.sh
+
+      - name: Upload smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-evidence
+          path: ${{ runner.temp }}/smoke/*
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,0 +1,77 @@
+/* Shared tooltip bubble (see tooltip.js). Colours come from tokens.css and invert the page theme:
+   light theme -> dark bubble, dark theme -> light bubble, so contrast holds in both. */
+
+.tt {
+  --tt-bg: var(--text);
+  --tt-fg: var(--bg);
+  --tt-arrow-x: 50%;
+  position: fixed;
+  inset: auto;
+  left: 0;
+  top: 0;
+  margin: 0;
+  border: 0;
+  padding: 6px 10px;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
+  overflow: visible;
+  border-radius: 8px;
+  background: var(--tt-bg);
+  color: var(--tt-fg);
+  font: 500 var(--fs-sm) / var(--lh-tight) var(--font-sans);
+  text-align: center;
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  z-index: 2147483000; /* popover/top layer already wins over <dialog>; this covers the fallback */
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+
+.tt[data-placement='bottom'] { transform: translateY(-4px); }
+
+/* Fallback when the Popover API is missing: no [popover] attribute, so hide by hand. */
+.tt:not([popover]):not([data-open]) { display: none; }
+
+.tt[data-open] {
+  opacity: 1;
+  transform: none;
+}
+
+@starting-style {
+  .tt[data-open] { opacity: 0; transform: translateY(4px); }
+  .tt[data-open][data-placement='bottom'] { transform: translateY(-4px); }
+}
+
+/* Arrow pointing at the anchor */
+.tt::after {
+  content: '';
+  position: absolute;
+  left: var(--tt-arrow-x);
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  background: var(--tt-bg);
+  transform: rotate(45deg);
+  border-radius: 1px;
+}
+.tt[data-placement='top']::after { bottom: -3px; }
+.tt[data-placement='bottom']::after { top: -3px; }
+
+/* Long-press on touch should not select text or open the OS callout on labelled controls. */
+@media (pointer: coarse) {
+  [data-tooltip] {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tt { transition: none; transform: none; }
+  .tt[data-placement='bottom'] { transform: none; }
+  @starting-style {
+    .tt[data-open] { opacity: 1; transform: none; }
+  }
+}

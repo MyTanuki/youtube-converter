@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ToneCut brand tokens (src/styles/tokens.css) -->
+    <color name="ic_launcher_background">#5B3DF5</color>
+    <color name="tonecut_bg_dark">#0E0F14</color>
+    <color name="tonecut_surface_dark">#171922</color>
+    <!-- Override the defaults from the capacitor-android library -->
+    <color name="colorPrimary">#171922</color>
+    <color name="colorPrimaryDark">#0E0F14</color>
+    <color name="colorAccent">#8B73FF</color>
+</resources>

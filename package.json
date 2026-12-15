@@ -12,14 +12,19 @@
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
     "serve:subpath": "node scripts/serve-subpath.mjs",
-    "fixtures": "node scripts/make-fixtures.mjs"
+    "fixtures": "node scripts/make-fixtures.mjs",
+    "build:app": "node scripts/copy-ffmpeg-core.mjs && vite build --mode app && node scripts/prepare-app-dist.mjs && npx cap sync android"
   },
   "dependencies": {
-    "@ffmpeg/ffmpeg": "0.12.15",
+    "@capacitor/android": "9.2.0",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/core": "9.2.0",
     "@ffmpeg/core": "0.12.10",
+    "@ffmpeg/ffmpeg": "0.12.15",
     "@fontsource/ibm-plex-sans-thai": "5.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "9.2.0",
     "vite": "8.4.4"
   }
 }
