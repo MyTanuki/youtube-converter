@@ -560,7 +560,18 @@ export function mount(root, { store, actions, t }) {
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         input.value = formatTime(store.get().trim[which]);
+        return;
       }
+      // Arrow Up/Down nudge the time (0.1 s; Shift = 1 s), like the handles' arrow keys.
+      const dir = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+      if (!dir || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      const s = store.get();
+      if (!durationOf(s)) return;
+      const typed = parseTime(input.value); // honour a value typed but not yet committed
+      const base = typed !== null && Number.isFinite(typed) ? typed : s.trim[which];
+      setBound(which, base + dir * (e.shiftKey ? 1 : 0.1));
+      input.value = formatTime(store.get().trim[which]);
     });
   }
   wireTimeInput(q.startInput, 'start');
