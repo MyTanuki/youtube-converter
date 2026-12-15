@@ -44,12 +44,14 @@ export function mount(root, { store, actions, t }) {
           <div class="trim-handle trim-handle--start" data-el="hStart" role="slider" tabindex="0" aria-orientation="horizontal" hidden></div>
           <div class="trim-handle trim-handle--end" data-el="hEnd" role="slider" tabindex="0" aria-orientation="horizontal" hidden></div>
         </div>
+        <div class="trim-ruler" data-el="ruler" aria-hidden="true"></div>
       </div>
       <div class="trim-actions">
         <button type="button" class="btn btn--secondary trim-play" data-el="play">
           <span class="trim-play__icon" data-el="playIcon"></span>
           <span data-el="playText"></span>
         </button>
+        <output class="trim-clock" data-el="clock" aria-live="off"></output>
         <button type="button" class="btn btn--ghost trim-reset" data-el="reset"></button>
       </div>
       <div class="trim-times">
@@ -189,7 +191,48 @@ export function mount(root, { store, actions, t }) {
     ctx2d.globalAlpha = 1;
   }
 
-  const resizeObs = typeof ResizeObserver === 'function' ? new ResizeObserver(() => drawWave()) : null;
+  /* ------------------------------------------------------------------ */
+  /* Time ruler under the waveform                                       */
+  /* ------------------------------------------------------------------ */
+  const TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200];
+  const LABEL_PX = 52; // minimum spacing between tick labels
+  const fmtTick = (t) => {
+    const s = Math.round(t);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    return h > 0
+      ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+      : `${m}:${String(sec).padStart(2, '0')}`;
+  };
+  let rulerKey = '';
+
+  function drawRuler() {
+    const dur = durationOf(store.get());
+    const w = q.stage.clientWidth;
+    const key = `${dur}|${w}`;
+    if (key === rulerKey) return;
+    rulerKey = key;
+    q.ruler.textContent = '';
+    if (!dur || !w) return;
+    const step = TICK_STEPS.find((st) => (st / dur) * w >= LABEL_PX) || TICK_STEPS[TICK_STEPS.length - 1];
+    const frag = document.createDocumentFragment();
+    for (let t = 0; t <= dur + 1e-6; t += step) {
+      const x = (t / dur) * w;
+      if (w - x < 22 && t > 0) break; // would clip at the right edge
+      const tick = document.createElement('span');
+      tick.className = `trim-tick${t === 0 ? ' trim-tick--first' : ''}`;
+      tick.style.left = `${(t / dur) * 100}%`;
+      tick.textContent = fmtTick(t);
+      frag.appendChild(tick);
+    }
+    q.ruler.appendChild(frag);
+  }
+
+  const resizeObs = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+    drawWave();
+    drawRuler();
+  }) : null;
   if (resizeObs) resizeObs.observe(q.stage);
   const onWinResize = () => drawWave(); // devicePixelRatio changes
   window.addEventListener('resize', onWinResize);
@@ -261,18 +304,78 @@ export function mount(root, { store, actions, t }) {
     playing = false;
     q.playhead.hidden = true;
     if (was) updatePlayButton();
+    updateClock(store.get().trim.start);
+  }
+
+  // Current position (seconds into the track) of the running preview.
+  const posNow = () => (snap && actx ? snap.from + Math.max(0, actx.currentTime - t0) : 0);
+
+  function updateClock(pos) {
+    const dur = durationOf(store.get());
+    q.clock.textContent = dur ? `${formatTime(pos)} / ${formatTime(dur)}` : '';
+  }
+
+  function gainAt(pos, st) {
+    const a = st.fadeIn > 0 ? clamp((pos - st.start) / st.fadeIn, 0, 1) : 1;
+    const b = st.fadeOut > 0 ? clamp((st.end - pos) / st.fadeOut, 0, 1) : 1;
+    return Math.min(a, b);
+  }
+
+  // (Re)schedule the fade envelope from the current position, so the selection can change mid-play.
+  function scheduleGain(pos) {
+    if (!gainNode || !actx || !snap) return;
+    const len = snap.end - snap.start;
+    const eff = {
+      start: snap.start,
+      end: snap.end,
+      fadeIn: Math.min(snap.fadeIn || 0, len / 2),
+      fadeOut: Math.min(snap.fadeOut || 0, len / 2),
+    };
+    const gp = gainNode.gain;
+    const now = actx.currentTime;
+    gp.cancelScheduledValues(now);
+    gp.setValueAtTime(gainAt(pos, eff), now);
+    const tIn = eff.start + eff.fadeIn;
+    if (eff.fadeIn > 0 && pos < tIn) gp.linearRampToValueAtTime(1, now + (tIn - pos));
+    if (eff.fadeOut > 0) {
+      const tOut = eff.end - eff.fadeOut;
+      if (pos < tOut) gp.setValueAtTime(1, now + (tOut - pos));
+      gp.linearRampToValueAtTime(0, now + Math.max(0, eff.end - pos));
+    }
+  }
+
+  // Selection changed while playing: keep the sound going and just move the end / fades.
+  function liveUpdate(start, end, fadeIn, fadeOut) {
+    const pos = posNow();
+    if (end <= pos + 0.02) {
+      stopPlayback(); // the End handle was dragged behind the playhead
+      return;
+    }
+    if (start > pos) {
+      startPlayback(); // the Start handle was dragged ahead of the playhead: replay from it
+      return;
+    }
+    snap.start = start;
+    snap.end = end;
+    snap.fadeIn = fadeIn;
+    snap.fadeOut = fadeOut;
+    try {
+      src.stop(actx.currentTime + (end - pos));
+    } catch {
+      /* noop */
+    }
+    scheduleGain(pos);
   }
 
   function tick() {
     if (!playing || !snap || !actx) return;
-    const len = snap.end - snap.start;
-    const elapsed = Math.max(0, actx.currentTime - t0);
-    if (elapsed >= len) {
+    const pos = posNow();
+    if (pos >= snap.end) {
       stopPlayback();
       return;
     }
-    const dur = snap.duration;
-    q.playhead.style.left = `${((snap.start + elapsed) / dur) * 100}%`;
+    q.playhead.style.left = `${(pos / snap.duration) * 100}%`;
+    updateClock(pos);
     raf = requestAnimationFrame(tick);
   }
 
@@ -288,8 +391,6 @@ export function mount(root, { store, actions, t }) {
     const { start, end } = s.trim;
     const len = end - start;
     if (!(len > 0)) return;
-    const fadeIn = Math.min(s.trim.fadeIn || 0, len / 2);
-    const fadeOut = Math.min(s.trim.fadeOut || 0, len / 2);
 
     const source = c.createBufferSource();
     source.buffer = media.audioBuffer;
@@ -298,33 +399,30 @@ export function mount(root, { store, actions, t }) {
     g.connect(c.destination);
 
     const now = c.currentTime + 0.03;
-    const gp = g.gain;
-    gp.setValueAtTime(fadeIn > 0 ? 0 : 1, now);
-    if (fadeIn > 0) gp.linearRampToValueAtTime(1, now + fadeIn);
-    if (fadeOut > 0) {
-      gp.setValueAtTime(1, now + len - fadeOut);
-      gp.linearRampToValueAtTime(0, now + len);
-    }
-
     source.onended = () => {
       if (src === source) stopPlayback();
     };
-    source.start(now, start, len);
+    // No fixed length: the end can move while it plays; stop() is re-timed on every change.
+    source.start(now, start);
+    source.stop(now + len);
 
     src = source;
     gainNode = g;
     t0 = now;
     snap = {
       buffer: media.audioBuffer,
+      from: start,
       start,
       end,
       fadeIn: s.trim.fadeIn,
       fadeOut: s.trim.fadeOut,
       duration: media.duration,
     };
+    scheduleGain(start);
     playing = true;
     q.playhead.hidden = false;
     q.playhead.style.left = `${(start / media.duration) * 100}%`;
+    updateClock(start);
     updatePlayButton();
     raf = requestAnimationFrame(tick);
   }
@@ -511,19 +609,20 @@ export function mount(root, { store, actions, t }) {
 
     // Stop preview if the source or selection changed underneath it.
     if (playing && snap) {
-      if (
-        !has ||
-        media.audioBuffer !== snap.buffer ||
+      if (!has || media.audioBuffer !== snap.buffer) {
+        stopPlayback();
+      } else if (
         start !== snap.start ||
         end !== snap.end ||
         fadeIn !== snap.fadeIn ||
         fadeOut !== snap.fadeOut
       ) {
-        stopPlayback();
+        liveUpdate(start, end, fadeIn, fadeOut);
       }
     } else if (playing) {
       stopPlayback();
     }
+    if (!playing) updateClock(start);
 
     q.hint.hidden = has || decoding;
     // Hidden (via CSS) only when locked; the decoding skeleton lives inside .trim-main.
@@ -609,11 +708,13 @@ export function mount(root, { store, actions, t }) {
       last = { media, start, end };
       drawWave();
     }
+    drawRuler();
   }
 
   applyLabels();
   render(store.get());
   drawWave();
+  drawRuler();
 
   const unsubscribe = store.subscribe((s) => render(s));
   const onLang = () => {

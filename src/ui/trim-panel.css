@@ -64,10 +64,60 @@
   bottom: 0;
   width: 2px;
   margin-left: -1px;
-  background: var(--accent);
+  /* high-contrast so it stays visible over the accent-coloured selection */
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--surface-2);
   border-radius: 1px;
   pointer-events: none;
-  z-index: 1;
+  z-index: 3;
+}
+
+/* Time scale under the waveform */
+.trim-ruler {
+  position: relative;
+  height: 22px;
+  margin-top: 6px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.trim-tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  padding-top: 6px;
+  font-size: 0.75rem;
+  line-height: 1;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.trim-tick::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1px;
+  height: 4px;
+  background: var(--border-strong);
+}
+
+.trim-tick--first {
+  transform: none;
+}
+
+.trim-tick--first::before {
+  left: 0;
+}
+
+/* Playback position read-out */
+.trim-clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 /* Handles: 44px-wide hit area, slim bar + knob */
