@@ -205,6 +205,26 @@
   color: var(--text-muted);
   font-size: 14px;
 }
+.source-guide .source-download {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  white-space: normal;
+  text-align: center;
+}
+@media (min-width: 480px) {
+  .source-guide .source-download {
+    display: inline-flex;
+    width: auto;
+  }
+}
+.source-dev {
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+}
+.source-dev .source-guide__steps {
+  margin-bottom: 8px;
+}
 .source-code {
   display: flex;
   align-items: stretch;

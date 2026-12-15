@@ -4,3 +4,4 @@ public/ffmpeg
 tests/fixtures/*.wav
 tests/fixtures/*.mp4
 .claude/settings.local.json
+public/tonecut-helper.mjs

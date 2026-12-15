@@ -24,7 +24,9 @@ const ERROR_KEYS = {
 };
 const DETAIL_CODES = new Set(['http', 'backend', 'engine', 'generic']);
 
-// Commands shown (and copied) in the helper setup guide. Not translated: they are code.
+// Windows one-file launcher served from public/ (see public/ToneCut-Helper.cmd).
+const HELPER_CMD_FILE = 'ToneCut-Helper.cmd';
+// Commands shown (and copied) in the developer/macOS/Linux section of the setup guide. Not translated: they are code.
 const HELPER_CMD_INSTALL = 'winget install -e --id OpenJS.NodeJS.LTS; winget install -e --id yt-dlp.yt-dlp';
 const HELPER_CMD_RUN =
   'iwr https://raw.githubusercontent.com/MyTanuki/youtube-converter/main/helper/tonecut-helper.mjs -OutFile tonecut-helper.mjs; node tonecut-helper.mjs';
@@ -326,13 +328,31 @@ export function mount(root, { store, actions, t }) {
     configure.addEventListener('click', () => run(() => actions.openSettings()));
     upload.addEventListener('click', focusPicker);
 
-    const guide = el('details', { class: 'source-guide' }, [
+    // Step 1: one-file Windows launcher served from this site (relative to the page, so it works under any base path).
+    const download = el('a', {
+      class: 'btn btn--primary source-download',
+      href: new URL(HELPER_CMD_FILE, document.baseURI).href,
+      download: HELPER_CMD_FILE,
+      text: t('source.helper.download'),
+    });
+
+    // Nested, collapsed: the manual route for developers / macOS / Linux.
+    const dev = el('details', { class: 'source-dev' }, [
+      el('summary', { class: 'source-guide__summary', text: t('source.helper.dev.title') }),
+      el('ol', { class: 'source-guide__steps' }, [
+        el('li', {}, [el('p', { text: t('source.helper.dev.install') }), codeBlock(HELPER_CMD_INSTALL, live)]),
+        el('li', {}, [el('p', { text: t('source.helper.dev.run') }), codeBlock(HELPER_CMD_RUN, live)]),
+      ]),
+    ]);
+
+    const guide = el('details', { class: 'source-guide', open: true }, [
       el('summary', { class: 'source-guide__summary', text: t('source.helper.guide') }),
       el('ol', { class: 'source-guide__steps' }, [
-        el('li', {}, [el('p', { text: t('source.helper.step1') }), codeBlock(HELPER_CMD_INSTALL, live)]),
-        el('li', {}, [el('p', { text: t('source.helper.step2') }), codeBlock(HELPER_CMD_RUN, live)]),
+        el('li', {}, [el('p', { text: t('source.helper.step1') }), download]),
+        el('li', {}, [el('p', { text: t('source.helper.step2') })]),
         el('li', {}, [el('p', { text: t('source.helper.step3') })]),
       ]),
+      dev,
       el('p', { class: 'source-guide__note', text: t('source.helper.browserNote') }),
     ]);
 

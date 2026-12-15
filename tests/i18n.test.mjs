@@ -9,7 +9,7 @@ app.title app.tagline app.privacy skip.link nav.settings nav.lang nav.theme nav.
 steps.source steps.trim steps.format steps.export steps.locked steps.unlocked
 source.urlPlaceholder source.paste source.go source.or source.dropTitle source.dropHint source.browse source.supported source.fetching source.decoding source.change
 source.noBackend.configure source.noBackend.upload
-source.helper.title source.helper.body source.helper.guide source.helper.step1 source.helper.step2 source.helper.step3 source.helper.connect source.helper.copy source.helper.copied source.helper.working source.helper.browserNote source.helper.legal
+source.helper.title source.helper.body source.helper.guide source.helper.step1 source.helper.step2 source.helper.step3 source.helper.download source.helper.dev.title source.helper.dev.install source.helper.dev.run source.helper.connect source.helper.copy source.helper.copied source.helper.working source.helper.browserNote source.helper.legal
 trim.start trim.end trim.duration trim.play trim.pause trim.fadeIn trim.fadeOut trim.reset trim.handleStart trim.handleEnd trim.overLimitSoft trim.overLimitHard
 format.presets preset.iphone preset.iphone.hint preset.android preset.android.hint preset.notify preset.notify.hint preset.full preset.full.hint
 format.type format.quality format.lossless format.normalize format.normalizeHint format.filename format.mp3 format.m4a format.m4r format.wav format.flac format.ogg format.opus

@@ -26,22 +26,27 @@ ToneCut ใช้ [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) (sing
 - ค่าเริ่มต้นไม่มี backend ลิงก์แพลตฟอร์มจะแสดงการ์ดให้ติดตั้งตัวช่วย ตั้งค่า server หรืออัปโหลดไฟล์แทน
 
 ### ตัวช่วยบนเครื่อง (เดสก์ท็อป)
-ตัวช่วยเป็นสคริปต์ Node.js ไฟล์เดียว ไม่มี dependency ทำงานบนเครื่องของคุณ เรียกใช้ yt-dlp ที่คุณติดตั้งเอง และพูดโปรโตคอลเดียวกับ cobalt ที่เว็บใช้อยู่ เว็บจะตรวจพบตัวช่วยที่ `http://127.0.0.1:9876/` โดยอัตโนมัติ
+ตัวช่วยเป็นสคริปต์ Node.js ไฟล์เดียว ไม่มี dependency ทำงานบนเครื่องของคุณ เรียกใช้ yt-dlp และพูดโปรโตคอลเดียวกับ cobalt ที่เว็บใช้อยู่ เว็บจะตรวจพบตัวช่วยที่ `http://127.0.0.1:9876/` โดยอัตโนมัติ
 
-**ข้อกำหนด**
-- Node.js 22 ขึ้นไป
-- yt-dlp (แนะนำเวอร์ชัน 2025.11.12 ขึ้นไป)
+**วิธีที่ง่ายที่สุด (Windows) ไม่ต้องใช้ PowerShell**
+1. กดปุ่ม **ดาวน์โหลด ToneCut Helper** ในเว็บ (ได้ไฟล์ `ToneCut-Helper.cmd`)
+2. ดับเบิลคลิกไฟล์นั้น ถ้า Windows ขึ้นว่า **"Windows protected your PC"** (SmartScreen) ให้กด **More info** แล้วกด **Run anyway** ถ้าเบราว์เซอร์ถามตอนดาวน์โหลด ให้เลือกเก็บไฟล์ไว้ (Keep) ครั้งแรกจะดาวน์โหลดประมาณ 50 MB (Node.js แบบพกพา และ yt-dlp) ตรวจ checksum SHA-256 ทุกไฟล์ แล้วเปิดตัวช่วย
+3. กลับมาที่เว็บแล้วกด **Connect helper** ค้างหน้าต่างสีดำนั้นไว้ระหว่างใช้งาน ปิดหน้าต่างหรือกด Ctrl+C เมื่อต้องการหยุด
 
-**ติดตั้ง (Windows PowerShell)**
+ไฟล์นี้ติดตั้งทุกอย่างไว้ในโฟลเดอร์ `%LOCALAPPDATA%\ToneCut` เท่านั้น ไม่ติดตั้งอะไรลงระบบ ไม่ต้องใช้สิทธิ์ผู้ดูแลระบบ ไม่ต้องใช้ winget และไม่เรียก PowerShell ครั้งถัดไปจะอัปเดต yt-dlp และตัวช่วยให้เอง **ถอนการติดตั้ง = ปิดหน้าต่างแล้วลบโฟลเดอร์นั้น** ไฟล์เป็นข้อความธรรมดา เปิดอ่านด้วย Notepad ได้
+
+**สำหรับนักพัฒนา / macOS / Linux: รันเองด้วย Node และ yt-dlp ของคุณ**
+
+ข้อกำหนด: Node.js 22 ขึ้นไป และ yt-dlp (แนะนำเวอร์ชัน 2025.11.12 ขึ้นไป)
+
+ติดตั้ง (Windows PowerShell)
 ```powershell
 winget install -e --id OpenJS.NodeJS.LTS
 winget install -e --id yt-dlp.yt-dlp
 ```
 หรือจะติดตั้ง yt-dlp ด้วย `py -m pip install -U "yt-dlp[default]"` แทนคำสั่ง winget ตัวที่สองก็ได้
 
-**ปิดหน้าต่าง PowerShell นี้แล้วเปิดหน้าต่างใหม่** (หน้าต่างเดิมยังมองไม่เห็นโปรแกรมที่เพิ่งติดตั้ง จะขึ้นว่า "node is not recognized") จากนั้นทำขั้นตอนถัดไป
-
-**ดาวน์โหลดและรันตัวช่วย**
+**ปิดหน้าต่าง PowerShell นี้แล้วเปิดหน้าต่างใหม่** (หน้าต่างเดิมยังมองไม่เห็นโปรแกรมที่เพิ่งติดตั้ง จะขึ้นว่า "node is not recognized") จากนั้นดาวน์โหลดและรันตัวช่วย
 ```powershell
 iwr https://raw.githubusercontent.com/MyTanuki/youtube-converter/main/helper/tonecut-helper.mjs -OutFile tonecut-helper.mjs; node tonecut-helper.mjs
 ```
@@ -64,7 +69,7 @@ iwr https://raw.githubusercontent.com/MyTanuki/youtube-converter/main/helper/ton
 **แก้ปัญหา**
 - **มีคำเตือนเรื่อง JavaScript runtime** ติดตั้ง Node.js 22 ขึ้นไป (ตัวช่วยจะส่ง Node ให้ yt-dlp ใช้อัตโนมัติ) หรือติดตั้ง [Deno](https://deno.com)
 - **ไม่พบ yt-dlp** (`helper-ytdlp`) รัน `yt-dlp --version` ใน PowerShell เพื่อตรวจ หากไม่พบให้ติดตั้งตามขั้นตอนด้านบน หรือระบุ path ด้วย `--yt-dlp`
-- **เว็บหาตัวช่วยไม่เจอ** ตรวจว่าเทอร์มินัลยังรัน `node tonecut-helper.mjs` อยู่ และพอร์ต 9876 ไม่ถูกโปรแกรมอื่นใช้ จากนั้นกด Connect helper อีกครั้ง
+- **เว็บหาตัวช่วยไม่เจอ** ตรวจว่าหน้าต่างของ `ToneCut-Helper.cmd` (หรือเทอร์มินัลที่รัน `node tonecut-helper.mjs`) ยังเปิดอยู่ และพอร์ต 9876 ไม่ถูกโปรแกรมอื่นใช้ จากนั้นกด Connect helper อีกครั้ง
 - **ถูกบล็อกสิทธิ์ local network** (`helper-blocked`) เปิดการตั้งค่าสิทธิ์ของไซต์ (ไอคอนแม่กุญแจบนแถบที่อยู่) แล้วเปลี่ยนเป็น Allow หรือรีเซ็ตสิทธิ์ของไซต์ แล้วลองใหม่
 - **ไฟล์ใหญ่เกินไป** (`too-large`) ตัวช่วยจำกัดขนาดไฟล์ไว้ที่ 500 MB
 
@@ -78,7 +83,7 @@ iwr https://raw.githubusercontent.com/MyTanuki/youtube-converter/main/helper/ton
 **ข้อความทางกฎหมาย**
 - ใช้กับเนื้อหาที่คุณเป็นเจ้าของหรือได้รับอนุญาตเท่านั้น การดาวน์โหลดจาก YouTube อาจขัดกับข้อกำหนดการใช้งานของแพลตฟอร์ม
 - ตัวช่วยรัน yt-dlp บนเครื่องของคุณเอง ToneCut ไม่เห็นลิงก์ที่คุณส่ง
-- yt-dlp เป็นโปรแกรมที่คุณติดตั้งเอง โปรเจกต์นี้ไม่ได้แจกจ่ายซ้ำ และไม่ใช้คุกกี้หรือการถอด DRM
+- โปรเจกต์นี้ไม่ได้แจกจ่าย yt-dlp ซ้ำ: เป็นตัวที่คุณติดตั้งเอง หรือ (เมื่อใช้ `ToneCut-Helper.cmd`) ดาวน์โหลดมายังเครื่องคุณโดยตรงจากรุ่นทางการของ yt-dlp พร้อมตรวจ checksum ตัวช่วยไม่ใช้คุกกี้และไม่ถอด DRM
 
 ### ทางเลือก: ตั้ง cobalt เอง
 - ตั้งค่า [cobalt](https://github.com/imputnet/cobalt) เองด้วย Docker แล้วกรอก URL ในหน้า Settings
@@ -140,22 +145,27 @@ A static site like this one cannot fetch YouTube media itself, and the public co
 - With no backend configured (the default), platform links show a card asking you to install the helper, set up a server, or upload the file instead.
 
 ### Local helper (desktop)
-The helper is a single-file Node.js script with no dependencies. It runs on your computer, calls the yt-dlp you installed yourself, and speaks the same protocol as the cobalt backend this site uses. The web app detects it automatically at `http://127.0.0.1:9876/`.
+The helper is a single-file Node.js script with no dependencies. It runs on your computer, calls yt-dlp, and speaks the same protocol as the cobalt backend this site uses. The web app detects it automatically at `http://127.0.0.1:9876/`.
 
-**Requirements**
-- Node.js 22 or newer
-- yt-dlp (version 2025.11.12 or newer recommended)
+**Easiest way (Windows): no PowerShell needed**
+1. Click **Download ToneCut Helper** in the web app (you get `ToneCut-Helper.cmd`).
+2. Double-click the file. If Windows says **"Windows protected your PC"** (SmartScreen), click **More info**, then **Run anyway**. If your browser asks while downloading, choose Keep. The first run downloads about 50 MB (a portable Node.js and yt-dlp), verifies each file's SHA-256 checksum, then starts the helper.
+3. Come back to the web app and click **Connect helper**. Keep the black window open while you use it; close it or press Ctrl+C to stop.
 
-**Install (Windows PowerShell)**
+The file installs everything only inside `%LOCALAPPDATA%\ToneCut`. Nothing is installed system-wide, no administrator rights are needed, and it does not use winget or PowerShell. Later runs update yt-dlp and the helper automatically. **To uninstall, close the window and delete that folder.** The file is plain text, so you can read it in Notepad.
+
+**For developers / macOS / Linux: run it with your own Node and yt-dlp**
+
+Requirements: Node.js 22 or newer, and yt-dlp (version 2025.11.12 or newer recommended).
+
+Install (Windows PowerShell)
 ```powershell
 winget install -e --id OpenJS.NodeJS.LTS
 winget install -e --id yt-dlp.yt-dlp
 ```
 Alternatively, install yt-dlp with `py -m pip install -U "yt-dlp[default]"` instead of the second winget command.
 
-**Close this PowerShell window and open a new one.** The old window does not see the newly installed programs yet (you would get "node is not recognized"). Then continue below.
-
-**Download and run the helper**
+**Close this PowerShell window and open a new one.** The old window does not see the newly installed programs yet (you would get "node is not recognized"). Then download and run the helper:
 ```powershell
 iwr https://raw.githubusercontent.com/MyTanuki/youtube-converter/main/helper/tonecut-helper.mjs -OutFile tonecut-helper.mjs; node tonecut-helper.mjs
 ```
@@ -178,7 +188,7 @@ Open the web app and click **Connect helper**. Keep this terminal window open wh
 **Troubleshooting**
 - **JavaScript runtime warning** Install Node.js 22 or newer (the helper passes Node to yt-dlp automatically), or install [Deno](https://deno.com).
 - **yt-dlp not found** (`helper-ytdlp`) Run `yt-dlp --version` in PowerShell. If it fails, install yt-dlp as shown above, or point to it with `--yt-dlp`.
-- **Helper not detected** Check that the terminal is still running `node tonecut-helper.mjs` and that nothing else is using port 9876. Then click Connect helper again.
+- **Helper not detected** Check that the `ToneCut-Helper.cmd` window (or the terminal running `node tonecut-helper.mjs`) is still open and that nothing else is using port 9876. Then click Connect helper again.
 - **Local network access blocked** (`helper-blocked`) Open the site settings from the padlock icon in the address bar, set local network access to Allow (or reset the site permission), then try again.
 - **File too large** (`too-large`) The helper limits downloads to 500 MB.
 
@@ -192,7 +202,7 @@ Open the web app and click **Connect helper**. Keep this terminal window open wh
 **Legal**
 - Use only with content you own or have permission to download. Downloading from YouTube may violate YouTube's Terms of Service.
 - The helper runs yt-dlp on your own computer. ToneCut never sees your links.
-- yt-dlp is your own installation and is not redistributed by this project. The helper does not use cookies and does not circumvent DRM.
+- yt-dlp is not redistributed by this project: it is either your own installation, or (with `ToneCut-Helper.cmd`) downloaded on your computer straight from the official yt-dlp release and checksum-verified. The helper does not use cookies and does not circumvent DRM.
 
 ### Alternative: self-host cobalt
 - Self-host [cobalt](https://github.com/imputnet/cobalt) with Docker, then enter its URL in Settings.
