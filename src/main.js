@@ -13,7 +13,9 @@ import { loadEngine, isEngineLoaded, transcode, extractWav } from './lib/ffmpeg.
 import { decodeToBuffer, computePeaks, DecodeError } from './lib/audio-decode.js';
 import { classifyInput, fetchMedia } from './lib/source.js';
 import { hasBackend, getBackendConfig, resolveMedia } from './lib/backend-cobalt.js';
-import { getLoopbackPermission, detectHelper, invalidateHelper, mapHelperError } from './lib/helper.js';
+import {
+  getLoopbackPermission, detectHelper, invalidateHelper, mapHelperError, startHelperViaProtocol, wasHelperSeen,
+} from './lib/helper.js';
 import { sanitizeFilename, withExt } from './lib/download.js';
 import { showToast } from './ui/toast.js';
 import { mount as mountHeader } from './ui/header.js';
@@ -311,6 +313,7 @@ async function loadFile(file) {
 }
 
 const HELPER_CONNECT_TIMEOUT_MS = 60000; // time for the user to answer the browser's access prompt
+const HELPER_START_TIMEOUT_MS = 30000; // browser's "open link" prompt + the launcher updating itself
 
 const codedError = (code) => Object.assign(new Error(code), { code });
 
@@ -320,6 +323,8 @@ const codedError = (code) => Object.assign(new Error(code), { code });
  *   'prompt' returns no-backend untouched so pasting never triggers the browser prompt;
  *   'denied' returns helper-blocked.
  * - connect (user clicked "Connect helper"): probe with a long timeout so the prompt can be answered.
+ * - no answer and (connect, or a helper answered here before): ask the browser to start it through the
+ *   "tonecut:" link type (set up once by ToneCut-Helper.cmd) and wait for it ("starting helper" state).
  * Resolves to the helper's backend config or throws a coded error.
  */
 async function findHelper(job, connect) {
@@ -355,9 +360,26 @@ async function findHelper(job, connect) {
     } catch (e) {
       if (isAbort(e) || (e && e.code === 'helper-blocked')) throw e;
     }
-    // The user pressed Connect and nothing answered: say so instead of re-rendering the same card.
-    throw codedError('helper-notfound');
   }
+
+  // Not running: try to start it by itself (only after Connect, or when this browser has seen a helper before).
+  if (connect || wasHelperSeen()) {
+    store.set({ status: 'fetching', progress: { phase: 'download', ratio: null, starting: true } });
+    let started = null;
+    try {
+      started = await raceAbort(
+        Promise.resolve(startHelperViaProtocol({ signal, timeoutMs: HELPER_START_TIMEOUT_MS })),
+        signal,
+      );
+    } catch (e) {
+      if (isAbort(e)) throw e;
+    }
+    throwIfAborted(signal);
+    if (started && started.ok && started.cfg) return started.cfg;
+  }
+
+  // The user pressed Connect and nothing answered: say so instead of re-rendering the same card.
+  if (connect) throw codedError('helper-notfound');
   throw codedError('no-backend');
 }
 

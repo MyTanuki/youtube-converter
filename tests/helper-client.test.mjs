@@ -2,13 +2,15 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  HELPER_URL, loopbackInit, getLoopbackPermission, detectHelper, invalidateHelper, mapHelperError,
+  HELPER_URL, HELPER_START_URL, loopbackInit, getLoopbackPermission, detectHelper, invalidateHelper, mapHelperError,
+  startHelperViaProtocol, markHelperSeen, wasHelperSeen,
 } from '../src/lib/helper.js';
 import { checkBackend, resolveMedia } from '../src/lib/backend-cobalt.js';
 import { fetchMedia } from '../src/lib/source.js';
 
 const realFetch = globalThis.fetch;
 const navDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+const lsDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 
 function setNavigator(value) {
   Object.defineProperty(globalThis, 'navigator', { value, configurable: true, writable: true });
@@ -39,6 +41,8 @@ afterEach(() => {
   globalThis.fetch = realFetch;
   if (navDesc) Object.defineProperty(globalThis, 'navigator', navDesc);
   else delete globalThis.navigator;
+  if (lsDesc) Object.defineProperty(globalThis, 'localStorage', lsDesc);
+  else delete globalThis.localStorage;
   invalidateHelper();
 });
 
@@ -227,5 +231,136 @@ describe('loopback init is spread into network calls', () => {
     await resolveMedia('https://youtu.be/x', remote).catch(() => {});
     await fetchMedia('https://cdn.example.com/a.mp3').catch(() => {});
     for (const s of seen) assert.ok(!('targetAddressSpace' in s.opts), s.url);
+  });
+});
+
+// ---- starting the helper through the tonecut: link type -------------------------------------
+
+function fakeDocument() {
+  const frames = [];
+  const doc = {
+    body: { appendChild(el) { el.attached = true; frames.push(el); return el; } },
+    createElement(tag) {
+      return { tag, style: {}, attrs: {}, attached: false, setAttribute(k, v) { this.attrs[k] = v; }, remove() { this.attached = false; } };
+    },
+  };
+  return { doc, frames };
+}
+
+function setLocalStorage(impl) {
+  Object.defineProperty(globalThis, 'localStorage', { value: impl, configurable: true, writable: true });
+}
+function memoryStorage() {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, _m: m };
+}
+
+describe('startHelperViaProtocol', () => {
+  const okResult = { ok: true, cfg: { url: HELPER_URL, apiKey: '' }, ytdlp: null, jsRuntime: null };
+
+  it('uses the data-free tonecut:start link', () => {
+    assert.equal(HELPER_START_URL, 'tonecut:start');
+  });
+
+  it('opens the link in a hidden iframe, polls until the helper answers, then removes the iframe', async () => {
+    const { doc, frames } = fakeDocument();
+    const calls = [];
+    const detect = async (o) => { calls.push(o); return calls.length >= 3 ? okResult : { ok: false }; };
+    const ac = new AbortController();
+    const r = await startHelperViaProtocol({ signal: ac.signal, timeoutMs: 5000, intervalMs: 10, document: doc, detect });
+    assert.deepEqual(r, okResult);
+    assert.equal(calls.length, 3);
+    for (const c of calls) {
+      assert.equal(c.force, true);
+      assert.equal(c.timeoutMs, 800);
+      assert.equal(c.signal, ac.signal);
+    }
+    assert.equal(frames.length, 1);
+    assert.equal(frames[0].tag, 'iframe');
+    assert.equal(frames[0].src, 'tonecut:start');
+    assert.equal(frames[0].attrs['aria-hidden'], 'true');
+    assert.equal(frames[0].attached, false, 'iframe removed afterwards');
+  });
+
+  it('times out with {ok:false} and still removes the iframe', async () => {
+    const { doc, frames } = fakeDocument();
+    let n = 0;
+    const t0 = Date.now();
+    const r = await startHelperViaProtocol({ timeoutMs: 120, intervalMs: 20, document: doc, detect: async () => { n++; return { ok: false }; } });
+    assert.deepEqual(r, { ok: false });
+    assert.ok(n >= 2, 'polled several times');
+    assert.ok(Date.now() - t0 < 2000);
+    assert.equal(frames.length, 1);
+    assert.equal(frames[0].attached, false);
+  });
+
+  it('stops immediately when the signal aborts (no more polling, iframe removed)', async () => {
+    const { doc, frames } = fakeDocument();
+    const ac = new AbortController();
+    let n = 0;
+    const p = startHelperViaProtocol({ signal: ac.signal, timeoutMs: 60000, intervalMs: 10000, document: doc, detect: async () => { n++; return { ok: false }; } });
+    setTimeout(() => ac.abort(), 30);
+    const t0 = Date.now();
+    const r = await p;
+    assert.equal(r.ok, false);
+    assert.equal(r.aborted, true);
+    assert.ok(Date.now() - t0 < 1000, 'did not wait for the poll interval');
+    assert.equal(n, 0);
+    assert.equal(frames[0].attached, false);
+  });
+
+  it('does nothing when the signal is already aborted', async () => {
+    const { doc, frames } = fakeDocument();
+    const ac = new AbortController();
+    ac.abort();
+    const r = await startHelperViaProtocol({ signal: ac.signal, document: doc, detect: async () => okResult });
+    assert.equal(r.ok, false);
+    assert.equal(frames.length, 0);
+  });
+
+  it('still polls when there is no document (e.g. an old embedder)', async () => {
+    const r = await startHelperViaProtocol({ timeoutMs: 500, intervalMs: 5, document: null, detect: async () => okResult });
+    assert.equal(r.ok, true);
+  });
+
+  it('does not touch fetch itself: the real detectHelper is the default poller', async () => {
+    const { doc } = fakeDocument();
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; return calls < 2 ? new Response('x', { status: 500 }) : jsonRes(goodBody); };
+    const r = await startHelperViaProtocol({ timeoutMs: 3000, intervalMs: 10, document: doc });
+    assert.equal(r.ok, true);
+    assert.equal(calls, 2);
+  });
+});
+
+describe('helperSeen flag', () => {
+  it('is false by default, set by markHelperSeen, stored under tonecut.helperSeen', () => {
+    const ls = memoryStorage();
+    setLocalStorage(ls);
+    assert.equal(wasHelperSeen(), false);
+    markHelperSeen();
+    assert.equal(wasHelperSeen(), true);
+    assert.equal(ls._m.get('tonecut.helperSeen'), '1');
+  });
+
+  it('detectHelper marks it on success only', async () => {
+    setLocalStorage(memoryStorage());
+    globalThis.fetch = async () => { throw new TypeError('down'); };
+    assert.equal((await detectHelper()).ok, false);
+    assert.equal(wasHelperSeen(), false);
+    globalThis.fetch = async () => jsonRes(goodBody);
+    assert.equal((await detectHelper()).ok, true);
+    assert.equal(wasHelperSeen(), true);
+  });
+
+  it('never throws when storage is blocked or missing', async () => {
+    setLocalStorage({ getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } });
+    assert.equal(wasHelperSeen(), false);
+    assert.doesNotThrow(() => markHelperSeen());
+    globalThis.fetch = async () => jsonRes(goodBody);
+    assert.equal((await detectHelper()).ok, true);
+    setLocalStorage(undefined);
+    assert.equal(wasHelperSeen(), false);
+    assert.doesNotThrow(() => markHelperSeen());
   });
 });

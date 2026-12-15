@@ -2,6 +2,27 @@
 // Import-safe in Node: navigator / window are never touched at module load.
 
 export const HELPER_URL = 'http://127.0.0.1:9876/';
+// Custom link type registered once by ToneCut-Helper.cmd (HKCU). It carries no data: the launcher
+// ignores the link and only starts the helper.
+export const HELPER_START_URL = 'tonecut:start';
+
+const SEEN_KEY = 'tonecut.helperSeen';
+
+/** Remember that this browser has reached a helper before (storage may be blocked). */
+export function markHelperSeen() {
+  try {
+    localStorage.setItem(SEEN_KEY, '1');
+  } catch { /* storage blocked or unavailable */ }
+}
+
+/** True once a helper has answered in this browser. */
+export function wasHelperSeen() {
+  try {
+    return localStorage.getItem(SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 
@@ -71,6 +92,7 @@ export async function detectHelper({ timeoutMs = 1500, force = false, signal } =
     const data = await res.json();
     const info = data && data.tonecut;
     if (!info || typeof info !== 'object' || !(Number(info.helper) >= 1)) return { ok: false };
+    markHelperSeen();
     cached = {
       ok: true,
       cfg: { url: HELPER_URL, apiKey: '' },
@@ -94,4 +116,65 @@ export function mapHelperError(detail) {
   if (detail === 'error.helper.ytdlp.missing') return 'helper-ytdlp';
   if (detail === 'error.helper.too_large') return 'too-large';
   return null;
+}
+
+/**
+ * Ask the browser to launch the helper through the "tonecut:" link type (needs the one-time setup
+ * done by ToneCut-Helper.cmd), then poll until the helper answers. The link is opened in a hidden
+ * iframe that is removed afterwards; the page itself never navigates.
+ * @param {{signal?: AbortSignal, timeoutMs?: number, intervalMs?: number, document?: Document, detect?: Function}} [opts]
+ *   document / detect are injection points for tests.
+ * @returns {Promise<{ok:true, cfg:{url:string, apiKey:string}, ytdlp:string|null, jsRuntime:string|null}|{ok:false, aborted?:true}>}
+ */
+export async function startHelperViaProtocol({
+  signal,
+  timeoutMs = 20000,
+  intervalMs = 700,
+  document: doc = typeof document !== 'undefined' ? document : undefined,
+  detect = detectHelper,
+} = {}) {
+  if (signal && signal.aborted) return { ok: false, aborted: true };
+
+  let frame = null;
+  try {
+    if (doc && typeof doc.createElement === 'function' && doc.body) {
+      frame = doc.createElement('iframe');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.setAttribute('tabindex', '-1');
+      frame.setAttribute('title', '');
+      frame.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden;';
+      frame.src = HELPER_START_URL;
+      doc.body.appendChild(frame);
+    }
+  } catch {
+    frame = null; // could not even try to launch: keep polling in case the user starts it by hand
+  }
+
+  const deadline = Date.now() + timeoutMs;
+  let wake = null;
+  const onAbort = () => { if (wake) wake(); };
+  if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  // Sleep that ends early when the signal aborts.
+  const nap = (ms) => new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    wake = () => { clearTimeout(timer); resolve(); };
+  });
+
+  try {
+    while (!(signal && signal.aborted)) {
+      await nap(Math.min(intervalMs, Math.max(0, deadline - Date.now())));
+      if (signal && signal.aborted) break;
+      const res = await detect({ force: true, timeoutMs: 800, signal });
+      if (res && res.ok) return res;
+      if (signal && signal.aborted) break;
+      if (Date.now() >= deadline) return { ok: false };
+    }
+    return { ok: false, aborted: true };
+  } finally {
+    if (signal) signal.removeEventListener('abort', onAbort);
+    try {
+      if (frame && typeof frame.remove === 'function') frame.remove();
+      else if (frame && frame.parentNode) frame.parentNode.removeChild(frame);
+    } catch { /* already gone */ }
+  }
 }

@@ -222,6 +222,20 @@
   border-top: 1px solid var(--border);
   padding-top: 4px;
 }
+/* "Set it up again": the demoted installer download once the helper has been seen */
+.source-setup-again {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: var(--fs-sm);
+}
+.source-seen__more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .source-dev .source-guide__steps {
   margin-bottom: 8px;
 }

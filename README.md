@@ -33,7 +33,14 @@ ToneCut ใช้ [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) (sing
 2. ดับเบิลคลิกไฟล์นั้น ถ้า Windows ขึ้นว่า **"Windows protected your PC"** (SmartScreen) ให้กด **More info** แล้วกด **Run anyway** ถ้าเบราว์เซอร์ถามตอนดาวน์โหลด ให้เลือกเก็บไฟล์ไว้ (Keep) ครั้งแรกจะดาวน์โหลดประมาณ 50 MB (Node.js แบบพกพา และ yt-dlp) ตรวจ checksum SHA-256 ทุกไฟล์ แล้วเปิดตัวช่วย
 3. กลับมาที่เว็บแล้วกด **Connect helper** ค้างหน้าต่างสีดำนั้นไว้ระหว่างใช้งาน ปิดหน้าต่างหรือกด Ctrl+C เมื่อต้องการหยุด
 
-ไฟล์นี้ติดตั้งทุกอย่างไว้ในโฟลเดอร์ `%LOCALAPPDATA%\ToneCut` เท่านั้น ไม่ติดตั้งอะไรลงระบบ ไม่ต้องใช้สิทธิ์ผู้ดูแลระบบ ไม่ต้องใช้ winget และไม่เรียก PowerShell ครั้งถัดไปจะอัปเดต yt-dlp และตัวช่วยให้เอง **ถอนการติดตั้ง = ปิดหน้าต่างแล้วลบโฟลเดอร์นั้น** ไฟล์เป็นข้อความธรรมดา เปิดอ่านด้วย Notepad ได้
+ไฟล์นี้ติดตั้งทุกอย่างไว้ในโฟลเดอร์ `%LOCALAPPDATA%\ToneCut` เท่านั้น ไม่ติดตั้งอะไรลงระบบ ไม่ต้องใช้สิทธิ์ผู้ดูแลระบบ ไม่ต้องใช้ winget และไม่เรียก PowerShell ทุกครั้งที่เริ่มทำงาน ตัวช่วยจะอัปเดตตัวเองให้ และอัปเดต yt-dlp ให้เมื่อไฟล์ yt-dlp เก่ากว่า 3 วัน ไฟล์เป็นข้อความธรรมดา เปิดอ่านด้วย Notepad ได้
+
+**ตั้งค่าครั้งเดียว ครั้งต่อไปหน้าเว็บเปิด helper ให้เอง**
+- ตอนดับเบิลคลิกครั้งแรก ไฟล์จะคัดลอกตัวเองไปไว้ที่ `%LOCALAPPDATA%\ToneCut\ToneCut-Helper.cmd` และลงทะเบียนลิงก์ชนิด `tonecut:` ให้ผู้ใช้ Windows คนปัจจุบันเท่านั้น (เขียนแค่ HKCU ไม่ต้องใช้สิทธิ์ผู้ดูแลระบบ)
+- ครั้งต่อไป เมื่อ helper ยังไม่ทำงาน หน้าเว็บจะเปิดให้เองตอนกด **Connect helper** (หรือ **Start helper**) เบราว์เซอร์จะถามครั้งเดียวว่าหน้านี้เปิด ToneCut Helper ได้ไหม ให้เลือก **Open** และติ๊ก **Always allow** (อนุญาตเสมอ) ครั้งต่อ ๆ ไปจะไม่ถามอีก
+- helper ที่เปิดให้เองจะอยู่ในหน้าต่างที่ **ย่อไว้ที่แถบงาน (taskbar)** เห็นและปิดเองได้ตลอด และ **ปิดตัวเองหลังไม่มีการใช้งาน 2 ชั่วโมง** (ไม่มีคำขอและไม่มีงานค้าง) แล้วหน้าเว็บจะเปิดใหม่ให้เมื่อต้องใช้
+- ลิงก์ `tonecut:` **ไม่สนใจข้อมูลใด ๆ ในลิงก์** มันรันไฟล์ที่คัดลอกไว้ด้วยคำว่า `background` เท่านั้น ลิงก์จากเว็บใดก็ส่งอะไรเข้าไปในคำสั่งไม่ได้
+- **ถอนการติดตั้ง** เปิด Command Prompt แล้วรัน `"%LOCALAPPDATA%\ToneCut\ToneCut-Helper.cmd" uninstall` จะลบลิงก์ `tonecut:` ออกจาก registry และบอกโฟลเดอร์ที่ต้องลบ (ไม่ลบไฟล์ให้) จากนั้นปิดหน้าต่าง helper แล้วลบโฟลเดอร์ `%LOCALAPPDATA%\ToneCut` เอง
 
 **สำหรับนักพัฒนา / macOS / Linux: รันเองด้วย Node และ yt-dlp ของคุณ**
 
@@ -56,12 +63,13 @@ iwr https://raw.githubusercontent.com/MyTanuki/youtube-converter/main/helper/ton
 - `--port <n>` พอร์ตที่ฟัง (ค่าเริ่มต้น 9876; `0` = ให้ระบบเลือกพอร์ตว่างให้ ใช้สำหรับทดสอบเท่านั้นเพราะเว็บจะหาไม่เจอ)
 - `--allow-origin <origin>` เพิ่ม origin ที่อนุญาตให้เรียกตัวช่วย ใช้ซ้ำได้หลายครั้ง เช่น `node tonecut-helper.mjs --allow-origin http://localhost:4174`
 - `--yt-dlp <path>` ระบุ path ของ yt-dlp หากไม่ได้อยู่ใน PATH
+- `--idle-exit <นาที>` ปิดตัวเองเมื่อไม่มีคำขอเข้ามานานเท่านี้และไม่มีงานกำลังทำ (รับทศนิยมได้ เช่น `0.5` ค่าเริ่มต้น: ปิดอยู่ ลิงก์ `tonecut:` ใช้ 120)
 
 **เบราว์เซอร์ที่รองรับ**
 
 | เบราว์เซอร์ | สถานะ |
 |---|---|
-| Chrome / Edge | ใช้ได้ ครั้งแรกที่กด Connect helper เบราว์เซอร์จะถามสิทธิ์การเข้าถึง local network / loopback ให้กด **Allow** |
+| Chrome / Edge | ใช้ได้ ครั้งแรกที่กด Connect helper เบราว์เซอร์จะถามสิทธิ์การเข้าถึง local network / loopback ให้กด **Allow** และเมื่อหน้าเว็บเปิด helper ให้ครั้งแรก จะถามว่าเปิด ToneCut Helper ไหม ให้เลือก **Open** + **Always allow** |
 | Firefox | ใช้ได้ |
 | Safari | ไม่รองรับ ให้สลับไปใช้ Chrome, Edge หรือ Firefox |
 | มือถือ / แท็บเล็ต | ไม่รองรับ ตัวช่วยต้องรันบนเครื่องคอมพิวเตอร์ |
@@ -69,7 +77,7 @@ iwr https://raw.githubusercontent.com/MyTanuki/youtube-converter/main/helper/ton
 **แก้ปัญหา**
 - **มีคำเตือนเรื่อง JavaScript runtime** ติดตั้ง Node.js 22 ขึ้นไป (ตัวช่วยจะส่ง Node ให้ yt-dlp ใช้อัตโนมัติ) หรือติดตั้ง [Deno](https://deno.com)
 - **ไม่พบ yt-dlp** (`helper-ytdlp`) รัน `yt-dlp --version` ใน PowerShell เพื่อตรวจ หากไม่พบให้ติดตั้งตามขั้นตอนด้านบน หรือระบุ path ด้วย `--yt-dlp`
-- **เว็บหาตัวช่วยไม่เจอ** ตรวจว่าหน้าต่างของ `ToneCut-Helper.cmd` (หรือเทอร์มินัลที่รัน `node tonecut-helper.mjs`) ยังเปิดอยู่ และพอร์ต 9876 ไม่ถูกโปรแกรมอื่นใช้ จากนั้นกด Connect helper อีกครั้ง
+- **เว็บหาตัวช่วยไม่เจอ** ถ้ายังไม่เคยดับเบิลคลิก `ToneCut-Helper.cmd` ให้ดาวน์โหลดและดับเบิลคลิกครั้งหนึ่งก่อน ถ้าเคยแล้ว ให้กด Connect helper (หรือ Start helper) อีกครั้ง และเลือก **Open** / **Always allow** เมื่อเบราว์เซอร์ถาม หรือตรวจว่าหน้าต่างของ `ToneCut-Helper.cmd` (หรือเทอร์มินัลที่รัน `node tonecut-helper.mjs`) ยังเปิดอยู่ และพอร์ต 9876 ไม่ถูกโปรแกรมอื่นใช้ ถ้าเคยกด Block ให้รีเซ็ตสิทธิ์ของไซต์ในไอคอนแม่กุญแจ
 - **ถูกบล็อกสิทธิ์ local network** (`helper-blocked`) เปิดการตั้งค่าสิทธิ์ของไซต์ (ไอคอนแม่กุญแจบนแถบที่อยู่) แล้วเปลี่ยนเป็น Allow หรือรีเซ็ตสิทธิ์ของไซต์ แล้วลองใหม่
 - **ไฟล์ใหญ่เกินไป** (`too-large`) ตัวช่วยจำกัดขนาดไฟล์ไว้ที่ 500 MB
 
@@ -78,6 +86,7 @@ iwr https://raw.githubusercontent.com/MyTanuki/youtube-converter/main/helper/ton
 - ตรวจ Host header และ Origin ป้องกันเว็บอื่นเรียกตัวช่วยจากเบราว์เซอร์ของคุณ (ค่าเริ่มต้นอนุญาตเฉพาะ origin ของ ToneCut และ localhost สำหรับ dev)
 - อนุญาตเฉพาะลิงก์ http/https ของแพลตฟอร์มที่รองรับ ไม่อนุญาต URL ภายในเครือข่าย
 - รันทีละงาน มี timeout 10 นาที ไฟล์ชั่วคราวถูกลบเมื่อหมดอายุ 5 นาที หรือทันทีเมื่อหยุดตัวช่วย
+- ลิงก์ `tonecut:` ที่ใช้เปิด helper ไม่รับข้อมูลจากลิงก์: คำสั่งที่ลงทะเบียนไว้ไม่มี `%1` และไม่ส่งสิ่งใดต่อให้ helper
 - ไม่ใช้คุกกี้จากเบราว์เซอร์ และ ToneCut ไม่เห็นลิงก์ที่คุณส่ง
 
 **ข้อความทางกฎหมาย**
@@ -152,7 +161,14 @@ The helper is a single-file Node.js script with no dependencies. It runs on your
 2. Double-click the file. If Windows says **"Windows protected your PC"** (SmartScreen), click **More info**, then **Run anyway**. If your browser asks while downloading, choose Keep. The first run downloads about 50 MB (a portable Node.js and yt-dlp), verifies each file's SHA-256 checksum, then starts the helper.
 3. Come back to the web app and click **Connect helper**. Keep the black window open while you use it; close it or press Ctrl+C to stop.
 
-The file installs everything only inside `%LOCALAPPDATA%\ToneCut`. Nothing is installed system-wide, no administrator rights are needed, and it does not use winget or PowerShell. Later runs update yt-dlp and the helper automatically. **To uninstall, close the window and delete that folder.** The file is plain text, so you can read it in Notepad.
+The file installs everything only inside `%LOCALAPPDATA%\ToneCut`. Nothing is installed system-wide, no administrator rights are needed, and it does not use winget or PowerShell. Each start refreshes the helper script, and yt-dlp is updated when its file is more than 3 days old. The file is plain text, so you can read it in Notepad.
+
+**One-time setup, then the page starts the helper by itself**
+- On the first double-click the file copies itself to `%LOCALAPPDATA%\ToneCut\ToneCut-Helper.cmd` and registers a `tonecut:` link type for the current Windows user only (it writes to HKCU, no administrator rights).
+- Next time, when the helper is not running, the web app starts it for you when you click **Connect helper** (or **Start helper**). Your browser asks once whether this page may open ToneCut Helper: choose **Open** and tick **Always allow**. It will not ask again.
+- A helper started this way runs in a window that is **minimized to the taskbar**, so you can always see it and close it. It **exits by itself after 2 idle hours** (no requests and no job running); the page starts it again when needed.
+- The `tonecut:` launcher **ignores any data in the link**. It only runs the copied file with the word `background`, so no website can pass anything into the command.
+- **To uninstall**, open Command Prompt and run `"%LOCALAPPDATA%\ToneCut\ToneCut-Helper.cmd" uninstall`. It removes the `tonecut:` link type from the registry and prints the folder to delete (it does not delete files). Then close any helper window and delete the `%LOCALAPPDATA%\ToneCut` folder yourself.
 
 **For developers / macOS / Linux: run it with your own Node and yt-dlp**
 
@@ -175,12 +191,13 @@ Open the web app and click **Connect helper**. Keep this terminal window open wh
 - `--port <n>` port to listen on (default 9876; `0` picks a free port, for testing only because the web app will not find it)
 - `--allow-origin <origin>` allow an extra origin to call the helper; repeatable, e.g. `node tonecut-helper.mjs --allow-origin http://localhost:4174`
 - `--yt-dlp <path>` path to yt-dlp if it is not on your PATH
+- `--idle-exit <minutes>` exit by itself after this long without any request while no job is running (decimals allowed, e.g. `0.5`; default: off; the `tonecut:` launcher uses 120)
 
 **Browser support**
 
 | Browser | Status |
 |---|---|
-| Chrome / Edge | Supported. The first time you click Connect helper, the browser asks for local network / loopback access. Click **Allow**. |
+| Chrome / Edge | Supported. The first time you click Connect helper, the browser asks for local network / loopback access. Click **Allow**. The first time the page starts the helper for you, it also asks whether to open ToneCut Helper: choose **Open** and **Always allow**. |
 | Firefox | Supported |
 | Safari | Not supported. Use Chrome, Edge, or Firefox instead. |
 | Mobile / tablet | Not supported. The helper must run on a computer. |
@@ -188,7 +205,7 @@ Open the web app and click **Connect helper**. Keep this terminal window open wh
 **Troubleshooting**
 - **JavaScript runtime warning** Install Node.js 22 or newer (the helper passes Node to yt-dlp automatically), or install [Deno](https://deno.com).
 - **yt-dlp not found** (`helper-ytdlp`) Run `yt-dlp --version` in PowerShell. If it fails, install yt-dlp as shown above, or point to it with `--yt-dlp`.
-- **Helper not detected** Check that the `ToneCut-Helper.cmd` window (or the terminal running `node tonecut-helper.mjs`) is still open and that nothing else is using port 9876. Then click Connect helper again.
+- **Helper not detected** If you have never double-clicked `ToneCut-Helper.cmd`, download it and run it once. Otherwise click Connect helper (or Start helper) again and choose **Open** / **Always allow** when the browser asks; if you once chose Block, reset the site permission from the padlock icon. Also check that the `ToneCut-Helper.cmd` window (or the terminal running `node tonecut-helper.mjs`) is still open and that nothing else is using port 9876.
 - **Local network access blocked** (`helper-blocked`) Open the site settings from the padlock icon in the address bar, set local network access to Allow (or reset the site permission), then try again.
 - **File too large** (`too-large`) The helper limits downloads to 500 MB.
 
@@ -197,6 +214,7 @@ Open the web app and click **Connect helper**. Keep this terminal window open wh
 - Checks the Host header and the Origin, so other websites cannot call the helper from your browser. By default only the ToneCut origins and localhost dev ports are allowed.
 - Accepts only http/https links from supported platforms, and does not allow URLs that point at your local network.
 - Runs one job at a time with a 10-minute timeout. Temporary files are deleted after 5 minutes, or immediately when the helper stops.
+- The `tonecut:` launcher takes no data from the link: the registered command has no `%1` and forwards nothing to the helper.
 - Does not use cookies from your browser, and ToneCut never sees the links you submit.
 
 **Legal**

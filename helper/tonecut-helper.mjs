@@ -3,7 +3,10 @@
 // the user's own yt-dlp. It speaks the small subset of the cobalt API that the
 // web client uses and only listens on 127.0.0.1. Requires Node >= 22.
 //
-//   node tonecut-helper.mjs [--port 9876] [--yt-dlp <path>] [--allow-origin <origin>]...
+//   node tonecut-helper.mjs [--port 9876] [--yt-dlp <path>] [--allow-origin <origin>]... [--idle-exit <minutes>]
+//
+// --idle-exit <minutes>  stop by itself (temp files removed) after that long without any
+//                        request while no job is running. Decimals are accepted. Default: off.
 //
 // Env: TONECUT_PORT, TONECUT_YTDLP, TONECUT_ORIGINS (comma separated),
 //      TONECUT_TTL_MS (tunnel lifetime), TONECUT_TIMEOUT_MS (per-job timeout).
@@ -232,12 +235,15 @@ export function createHelper(config = {}) {
   const ttlMs = config.ttlMs > 0 ? config.ttlMs : DEFAULT_TTL_MS;
   const jobTimeoutMs = config.jobTimeoutMs > 0 ? config.jobTimeoutMs : DEFAULT_JOB_TIMEOUT_MS;
   const services = PLATFORM_PATTERNS.map((p) => p.service);
+  const idleExitMs = config.idleExitMs > 0 ? config.idleExitMs : 0;
 
   let port = 0;
   let ytdlpVersion = null;
   let busy = false;
   let activeJob = null;
   let closing = false;
+  let lastActivity = Date.now();
+  let idleTimer = null;
   const tunnels = new Map();
   const dirs = new Set();
   const sockets = new Set();
@@ -435,6 +441,7 @@ export function createHelper(config = {}) {
       }
       busy = false;
       activeJob = null;
+      lastActivity = Date.now();
       release();
     }
   }
@@ -514,6 +521,7 @@ export function createHelper(config = {}) {
   }
 
   async function handle(req, res) {
+    lastActivity = Date.now();
     const host = String(req.headers.host || '').toLowerCase();
     if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) {
       drain(req);
@@ -583,6 +591,19 @@ export function createHelper(config = {}) {
       });
     });
     port = server.address().port;
+    lastActivity = Date.now();
+    if (idleExitMs > 0 && typeof config.onIdle === 'function') {
+      // Checked every 30 s (more often for tiny test values); unref'd so it never keeps the process alive.
+      const every = Math.min(30_000, Math.max(50, Math.floor(idleExitMs / 4)));
+      idleTimer = setInterval(() => {
+        if (closing || busy || activeJob) return;
+        if (Date.now() - lastActivity >= idleExitMs) {
+          clearInterval(idleTimer);
+          config.onIdle();
+        }
+      }, every);
+      idleTimer.unref();
+    }
     return { port, ytdlp: ytdlpVersion };
   }
 
@@ -596,6 +617,7 @@ export function createHelper(config = {}) {
   async function close() {
     if (closing) return;
     closing = true;
+    if (idleTimer) clearInterval(idleTimer);
     server.close();
     for (const t of tunnels.values()) { clearTimeout(t.timer); for (const s of t.streams) s.destroy(); }
     tunnels.clear();
@@ -619,6 +641,7 @@ function parseConfig(argv, env) {
       port: { type: 'string' },
       'yt-dlp': { type: 'string' },
       'allow-origin': { type: 'string', multiple: true },
+      'idle-exit': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
     strict: true,
@@ -631,9 +654,19 @@ function parseConfig(argv, env) {
   for (const o of origins) {
     if (!normalizeOrigin(o)) throw new Error(`Invalid origin: ${o} (expected e.g. https://example.com)`);
   }
+  let idleExitMs = 0;
+  if (values['idle-exit'] !== undefined) {
+    const raw = values['idle-exit'].trim();
+    const minutes = Number(raw);
+    if (raw === '' || !Number.isFinite(minutes) || minutes < 0) {
+      throw new Error(`Invalid --idle-exit: ${values['idle-exit']} (expected a number of minutes such as 120 or 0.5; 0 = off)`);
+    }
+    idleExitMs = Math.round(minutes * 60_000);
+  }
   return {
     help: !!values.help,
     port,
+    idleExitMs,
     ytdlp: values['yt-dlp'] || env.TONECUT_YTDLP || 'yt-dlp',
     origins,
     ttlMs: Number(env.TONECUT_TTL_MS) || undefined,
@@ -641,7 +674,7 @@ function parseConfig(argv, env) {
   };
 }
 
-const USAGE = `Usage: node tonecut-helper.mjs [--port 9876] [--yt-dlp <path>] [--allow-origin <origin>]...
+const USAGE = `Usage: node tonecut-helper.mjs [--port 9876] [--yt-dlp <path>] [--allow-origin <origin>]... [--idle-exit <minutes>]
 Env: TONECUT_PORT, TONECUT_YTDLP, TONECUT_ORIGINS, TONECUT_TTL_MS, TONECUT_TIMEOUT_MS`;
 
 export async function main(argv = process.argv.slice(2), env = process.env) {
@@ -658,7 +691,14 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   }
   if (config.help) { console.log(USAGE); return; }
 
-  const helper = createHelper(config);
+  let stop = async () => {};
+  const helper = createHelper({
+    ...config,
+    onIdle: () => {
+      console.log(`No requests for ${config.idleExitMs / 60_000} minute(s) and no job running: ToneCut helper is stopping. The ToneCut page can start it again.`);
+      stop();
+    },
+  });
   let info;
   try {
     info = await helper.start();
@@ -670,7 +710,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   }
 
   let stopping = false;
-  const stop = async () => {
+  stop = async () => {
     if (stopping) return;
     stopping = true;
     await helper.close();
@@ -686,6 +726,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     : 'yt-dlp was not found. Install it (winget install -e --id yt-dlp.yt-dlp) or pass --yt-dlp <path>.');
   console.log('Use only with content you own or have permission to download. Downloading from YouTube may violate YouTube\'s Terms of Service.');
   console.log('The helper runs yt-dlp on your own computer; ToneCut never sees your links. No cookies are used and DRM is not bypassed.');
+  if (config.idleExitMs > 0) console.log(`Stops by itself after ${config.idleExitMs / 60_000} minute(s) without requests.`);
   console.log('Press Ctrl+C to stop; temporary files are deleted on exit.');
 }
 

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildYtDlpArgs, isAllowedOrigin, validateSourceUrl } from '../helper/tonecut-helper.mjs';
 
@@ -54,7 +54,7 @@ async function launch({ env = {}, args = [], ytdlp = STUB, prepare } = {}) {
   });
   child.stderr.resume();
   const rl = readline.createInterface({ input: child.stdout });
-  const exited = new Promise((r) => child.once('exit', r));
+  const exited = new Promise((r) => child.once('exit', (code, signal) => r({ code, signal })));
   const port = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('helper did not start in time')), 15000);
     rl.once('line', (line) => {
@@ -68,6 +68,8 @@ async function launch({ env = {}, args = [], ytdlp = STUB, prepare } = {}) {
   const h = {
     port,
     tmp,
+    exited,
+    child,
     async stop() {
       helpers.delete(h);
       if (child.exitCode === null && child.signalCode === null) {
@@ -413,4 +415,52 @@ test('14 startup sweeps stale tonecut-* dirs (>1h) and leaves fresh or non-match
   assert.ok(fs.existsSync(path.join(h.tmp, 'tonecut-old.keep')), 'non-matching name kept');
   assert.ok(fs.existsSync(path.join(h.tmp, 'other-OLD123')), 'other prefix kept');
   assert.ok(fs.existsSync(path.join(h.tmp, 'tonecut-OLDFILE')), 'plain file kept');
+});
+
+// ---- --idle-exit -----------------------------------------------------------
+
+const withTimeout = (p, ms, label) => Promise.race([p, sleep(ms).then(() => { throw new Error(`timeout: ${label}`); })]);
+
+test('15 --idle-exit: exits cleanly by itself when no request arrives (decimal minutes), temp files removed', async () => {
+  const h = await launch({ args: ['--idle-exit', '0.03'] }); // 1.8 s
+  // leave a job dir behind to prove the normal cleanup path runs
+  const res = await post(h, audio());
+  assert.equal(res.status, 200);
+  assert.equal(jobDirs(h.tmp).length, 1);
+  const { code, signal } = await withTimeout(h.exited, 15000, 'helper should have exited by itself');
+  assert.equal(code, 0);
+  assert.equal(signal, null);
+  assert.equal(jobDirs(h.tmp).length, 0, 'job dirs removed on idle exit');
+});
+
+test('16 --idle-exit: requests keep the helper alive; it exits once they stop', async () => {
+  const h = await launch({ args: ['--idle-exit', '0.05'] }); // 3 s
+  const t0 = Date.now();
+  while (Date.now() - t0 < 5500) {
+    assert.equal((await request(h, { path: '/' })).status, 200, 'still serving');
+    await sleep(1000);
+  }
+  assert.equal(h.child.exitCode, null, 'alive while requests keep arriving');
+  const { code } = await withTimeout(h.exited, 15000, 'helper should exit after the requests stop');
+  assert.equal(code, 0);
+});
+
+test('17 --idle-exit: a running job is never interrupted; the idle clock restarts after it', async () => {
+  const h = await launch({ args: ['--idle-exit', '0.02'], env: { FAKE_MODE: 'slow', FAKE_SLOW_MS: '4000' } }); // 1.2 s idle, 4 s job
+  const res = await post(h, audio());
+  assert.equal(res.status, 200, 'job outlived the idle period and finished');
+  assert.equal(h.child.exitCode, null, 'still alive right after the job');
+  const { code } = await withTimeout(h.exited, 15000, 'exit after the job');
+  assert.equal(code, 0);
+});
+
+test('18 --idle-exit rejects bad values; 0 means off', async () => {
+  for (const bad of ['abc', '-1', '']) {
+    const r = spawnSync(process.execPath, [HELPER, '--idle-exit', bad], { encoding: 'utf8', windowsHide: true });
+    assert.equal(r.status, 2, `--idle-exit ${JSON.stringify(bad)}`);
+    assert.match(r.stderr, /idle-exit/);
+  }
+  const off = await launch({ args: ['--idle-exit', '0'] });
+  await sleep(1500);
+  assert.equal(off.child.exitCode, null, '0 = off');
 });

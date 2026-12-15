@@ -1,6 +1,7 @@
 // Step 1 — Source panel: URL input / dropzone / summary row / progress / inline errors.
 // Contract: mount(root, {store, actions, t}) -> {destroy()}
 import { formatBytes, formatTime } from '../lib/download.js';
+import { wasHelperSeen } from '../lib/helper.js';
 import './source-panel.css';
 
 const ERROR_KEYS = {
@@ -314,7 +315,9 @@ export function mount(root, { store, actions, t }) {
 
   function buildHelperCard() {
     const live = el('span', { class: 'source-sr', role: 'status', 'aria-live': 'polite' });
-    const connect = el('button', { class: 'btn btn--primary', type: 'button', text: t('source.helper.connect') });
+    // Once a helper has answered in this browser the card becomes a short "Start helper" prompt.
+    const seen = wasHelperSeen();
+    const connect = el('button', { class: 'btn btn--primary', type: 'button', text: t(seen ? 'source.helper.start' : 'source.helper.connect') });
     const configure = el('button', { class: 'btn btn--secondary', type: 'button', text: t('source.noBackend.configure') });
     const upload = el('button', { class: 'btn btn--secondary', type: 'button', text: t('source.noBackend.upload') });
     connect.addEventListener('click', () => {
@@ -329,11 +332,12 @@ export function mount(root, { store, actions, t }) {
     upload.addEventListener('click', focusPicker);
 
     // Step 1: one-file Windows launcher served from this site (relative to the page, so it works under any base path).
+    // After the first successful connection it is demoted to a small "Set it up again" link.
     const download = el('a', {
-      class: 'btn btn--primary source-download',
+      class: seen ? 'source-setup-again' : 'btn btn--primary source-download',
       href: new URL(HELPER_CMD_FILE, document.baseURI).href,
       download: HELPER_CMD_FILE,
-      text: t('source.helper.download'),
+      text: t(seen ? 'source.helper.setupAgain' : 'source.helper.download'),
     });
 
     // Nested, collapsed: the manual route for developers / macOS / Linux.
@@ -345,22 +349,28 @@ export function mount(root, { store, actions, t }) {
       ]),
     ]);
 
-    const guide = el('details', { class: 'source-guide', open: true }, [
-      el('summary', { class: 'source-guide__summary', text: t('source.helper.guide') }),
-      el('ol', { class: 'source-guide__steps' }, [
-        el('li', {}, [el('p', { text: t('source.helper.step1') }), download]),
-        el('li', {}, [el('p', { text: t('source.helper.step2') })]),
-        el('li', {}, [el('p', { text: t('source.helper.step3') })]),
-      ]),
-      dev,
-      el('p', { class: 'source-guide__note', text: t('source.helper.browserNote') }),
-    ]);
+    const browserNote = el('p', { class: 'source-guide__note', text: t('source.helper.browserNote') });
+    // First time: the full guide (open). After the helper has been seen: only the developer block + browser note.
+    const more = seen
+      ? el('div', { class: 'source-seen__more' }, [dev, browserNote])
+      : el('details', { class: 'source-guide', open: true }, [
+          el('summary', { class: 'source-guide__summary', text: t('source.helper.guide') }),
+          el('ol', { class: 'source-guide__steps' }, [
+            el('li', {}, [el('p', { text: t('source.helper.step1') }), download]),
+            el('li', {}, [el('p', { text: t('source.helper.step2') })]),
+            el('li', {}, [el('p', { text: t('source.helper.step3') })]),
+          ]),
+          dev,
+          browserNote,
+        ]);
 
-    return el('div', { class: 'alert--info source-alert source-helper', role: 'group', 'aria-label': t('source.helper.title') }, [
-      el('p', { class: 'source-alert__title', text: t('source.helper.title') }),
-      el('p', { class: 'source-alert__text', text: t('source.helper.body') }),
+    const cardTitle = t(seen ? 'source.helper.titleSeen' : 'source.helper.title');
+    return el('div', { class: 'alert--info source-alert source-helper', role: 'group', 'aria-label': cardTitle }, [
+      el('p', { class: 'source-alert__title', text: cardTitle }),
+      el('p', { class: 'source-alert__text', text: t(seen ? 'source.helper.bodySeen' : 'source.helper.body') }),
       el('div', { class: 'source-alert__actions' }, [connect, configure, upload]),
-      guide,
+      seen ? download : null,
+      more,
       el('p', { class: 'source-helper__legal', text: t('source.helper.legal') }),
       live,
     ]);
@@ -403,7 +413,7 @@ export function mount(root, { store, actions, t }) {
 
   function renderError(s) {
     const err = s.error && (!s.error.where || s.error.where === 'source') ? s.error : null;
-    const key = err ? `${err.code}|${err.where || ''}|${err.detail ?? ''}|${err.reason ?? ''}|${t('nav.lang')}` : '';
+    const key = err ? `${err.code}|${err.where || ''}|${err.detail ?? ''}|${err.reason ?? ''}|${t('nav.lang')}|${wasHelperSeen() ? 'seen' : ''}` : '';
     if (key === lastErrorKey) return;
     lastErrorKey = key;
     errorBox.textContent = '';
@@ -418,7 +428,7 @@ export function mount(root, { store, actions, t }) {
   function renderProgress(s) {
     const fetching = s.status === 'fetching';
     const p = s.progress;
-    const label = t(p && p.connecting ? 'source.helper.working' : fetching ? 'source.fetching' : 'source.decoding');
+    const label = t(p && p.starting ? 'source.helper.starting' : p && p.connecting ? 'source.helper.working' : fetching ? 'source.fetching' : 'source.decoding');
     const phaseOk = p && p.phase === (fetching ? 'download' : 'decode');
     const ratio = phaseOk && typeof p.ratio === 'number' ? Math.min(1, Math.max(0, p.ratio)) : null;
     progLabel.textContent = label;
