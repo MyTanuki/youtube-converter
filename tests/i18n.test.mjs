@@ -8,13 +8,14 @@ const REQUIRED = `
 app.title app.tagline app.privacy skip.link nav.settings nav.lang nav.theme nav.theme.system nav.theme.light nav.theme.dark
 steps.source steps.trim steps.format steps.export steps.locked steps.unlocked
 source.urlPlaceholder source.paste source.go source.or source.dropTitle source.dropHint source.browse source.supported source.fetching source.decoding source.change
-source.noBackend.title source.noBackend.body source.noBackend.configure source.noBackend.upload
+source.noBackend.configure source.noBackend.upload
+source.helper.title source.helper.body source.helper.guide source.helper.step1 source.helper.step2 source.helper.step3 source.helper.connect source.helper.copy source.helper.copied source.helper.working source.helper.browserNote source.helper.legal
 trim.start trim.end trim.duration trim.play trim.pause trim.fadeIn trim.fadeOut trim.reset trim.handleStart trim.handleEnd trim.overLimitSoft trim.overLimitHard
 format.presets preset.iphone preset.iphone.hint preset.android preset.android.hint preset.notify preset.notify.hint preset.full preset.full.hint
 format.type format.quality format.lossless format.normalize format.normalizeHint format.filename format.mp3 format.m4a format.m4r format.wav format.flac format.ogg format.opus
 export.convert export.engine export.engineSize export.encoding export.cancel export.done export.download export.again export.startOver export.size export.help.title export.help.iphone export.help.android
-settings.title settings.intro settings.backendUrl settings.backendHint settings.apiKey settings.apiKeyHint settings.test settings.testOk settings.testFail settings.save settings.clear settings.close
-errors.cors errors.http errors.notMedia errors.unsupportedUrl errors.noBackend errors.backend errors.backendAuth errors.picker errors.decode errors.engine errors.memory errors.tooLarge errors.aborted errors.generic
+settings.title settings.intro settings.backendUrl settings.backendHint settings.helperHint settings.useHelper settings.apiKey settings.apiKeyHint settings.test settings.testOk settings.testFail settings.save settings.clear settings.close
+errors.cors errors.http errors.notMedia errors.unsupportedUrl errors.noBackend errors.backend errors.backendAuth errors.helperYtdlp errors.helperNotFound errors.helperBlocked errors.picker errors.decode errors.engine errors.memory errors.tooLarge errors.aborted errors.generic
 disclaimer.short footer.source footer.privacy footer.privacyBody
 `.split(/\s+/).filter(Boolean);
 

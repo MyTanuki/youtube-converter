@@ -161,3 +161,10 @@ README: title, features, how it works (on-device ffmpeg.wasm; first load ~31 MB 
 - Vite 8 + ffmpeg module worker build failure → pin `vite@^6`.
 - Cobalt tunnel CORS unverified → error handling covers.
 - Mobile Safari memory → warn >500MB, block >1.5GB, `memory` error text.
+
+## Addendum: local helper
+Full frozen spec: `docs/HELPER-SPEC.md` (read it before touching the helper, `src/lib/helper.js`, or the source card).
+- Adds a zero-dependency Node helper that wraps the user's own yt-dlp and speaks the cobalt subset the client uses, listening on `127.0.0.1:9876`.
+- New ErrorCodes: `helper-ytdlp` (yt-dlp missing on the helper side) and `helper-blocked` (browser denied local network / loopback access). Both must be added to `ERROR_CODES` in `src/state.js`, the `ERROR_KEYS` in `src/ui/export-panel.js`, and the i18n locales with parity.
+- New files: `helper/tonecut-helper.mjs`, `src/lib/helper.js`, `tests/helper.test.mjs`, `tests/helper-client.test.mjs`, `tests/fixtures/fake-yt-dlp.mjs`.
+- Modified existing files: `src/lib/backend-cobalt.js`, `src/lib/source.js` (loopback init spread only), `src/main.js`, `src/ui/source-panel.js/.css`, `src/ui/settings-dialog.js/.css`, `tests/i18n.test.mjs`, `README.md`.

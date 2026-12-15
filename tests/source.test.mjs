@@ -223,6 +223,17 @@ describe('resolveMedia', () => {
     assert.deepEqual(await resolveMedia(src, cfg, {}), { downloadUrl: 'https://t/audio', filename: 'slide-audio.mp3' });
   });
 
+  test('helper error: context.detail becomes BackendError.reason (<=200 chars), code stays in detail', async () => {
+    mockJson({ status: 'error', error: { code: 'error.helper.download', context: { detail: "Sign in to confirm you're not a bot" } } }, { status: 502 });
+    await assert.rejects(resolveMedia(src, cfg, {}), (e) =>
+      e instanceof BackendError && e.code === 'backend' && e.detail === 'error.helper.download' && e.reason === "Sign in to confirm you're not a bot");
+    mockJson({ status: 'error', error: { code: 'error.helper.ytdlp.missing', context: { detail: 'x'.repeat(500) } } }, { status: 503 });
+    await assert.rejects(resolveMedia(src, cfg, {}), (e) => e.detail === 'error.helper.ytdlp.missing' && e.reason.length === 200);
+    // non-helper codes never get a reason
+    mockJson({ status: 'error', error: { code: 'error.api.content.video.unavailable', context: { detail: 'nope' } } }, { status: 400 });
+    await assert.rejects(resolveMedia(src, cfg, {}), (e) => e.code === 'backend' && e.reason === undefined);
+  });
+
   test('picker without audio -> BackendError picker', async () => {
     mockJson({ status: 'picker', picker: [{ type: 'video', url: 'https://t/v1' }] });
     await assert.rejects(resolveMedia(src, cfg, {}), (e) => e instanceof BackendError && e.code === 'picker');

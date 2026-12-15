@@ -13,6 +13,7 @@ import { loadEngine, isEngineLoaded, transcode, extractWav } from './lib/ffmpeg.
 import { decodeToBuffer, computePeaks, DecodeError } from './lib/audio-decode.js';
 import { classifyInput, fetchMedia } from './lib/source.js';
 import { hasBackend, getBackendConfig, resolveMedia } from './lib/backend-cobalt.js';
+import { getLoopbackPermission, detectHelper, invalidateHelper, mapHelperError } from './lib/helper.js';
 import { sanitizeFilename, withExt } from './lib/download.js';
 import { showToast } from './ui/toast.js';
 import { mount as mountHeader } from './ui/header.js';
@@ -28,7 +29,7 @@ const STEPS = ['source', 'trim', 'format', 'export'];
 const BUSY = new Set(['fetching', 'decoding', 'loading-engine', 'converting']);
 const ERROR_CODES = new Set([
   'cors', 'http', 'not-media', 'unsupported-url', 'no-backend', 'backend', 'backend-auth',
-  'picker', 'decode', 'engine', 'memory', 'too-large', 'aborted', 'generic',
+  'helper-ytdlp', 'helper-blocked', 'helper-notfound', 'picker', 'decode', 'engine', 'memory', 'too-large', 'aborted', 'generic',
 ]);
 
 const WARN_BYTES = 500 * 1024 * 1024;
@@ -113,6 +114,7 @@ function toError(e, where) {
   }
   const err = { code, where };
   if (detail) err.detail = detail;
+  if (e && typeof e.reason === 'string' && e.reason) err.reason = e.reason.slice(0, 200);
   return err;
 }
 
@@ -308,7 +310,72 @@ async function loadFile(file) {
   );
 }
 
-async function loadUrl(input) {
+const HELPER_CONNECT_TIMEOUT_MS = 60000; // time for the user to answer the browser's access prompt
+
+const codedError = (code) => Object.assign(new Error(code), { code });
+
+/**
+ * Platform link with no cobalt server configured: look for the local helper.
+ * - normal paste: only probe when the browser already allows loopback access ('granted'/'unsupported');
+ *   'prompt' returns no-backend untouched so pasting never triggers the browser prompt;
+ *   'denied' returns helper-blocked.
+ * - connect (user clicked "Connect helper"): probe with a long timeout so the prompt can be answered.
+ * Resolves to the helper's backend config or throws a coded error.
+ */
+async function findHelper(job, connect) {
+  const { signal } = job.controller;
+  let perm = 'unsupported';
+  try {
+    perm = await raceAbort(Promise.resolve(getLoopbackPermission()), signal);
+  } catch (e) {
+    if (isAbort(e)) throw e;
+  }
+  if (perm === 'denied') throw codedError('helper-blocked');
+  if (!connect && perm === 'prompt') throw codedError('no-backend');
+
+  store.set({
+    status: 'fetching',
+    progress: connect ? { phase: 'download', ratio: null, connecting: true } : { phase: 'download', ratio: null },
+  });
+  let res = null;
+  try {
+    res = await raceAbort(
+      Promise.resolve(detectHelper(connect ? { timeoutMs: HELPER_CONNECT_TIMEOUT_MS, force: true, signal } : { signal })),
+      signal,
+    );
+  } catch (e) {
+    if (isAbort(e)) throw e;
+  }
+  if (res && res.ok && res.cfg) return res.cfg;
+
+  // The helper did not answer. If the user just refused the browser prompt, say so.
+  if (connect) {
+    try {
+      if ((await raceAbort(Promise.resolve(getLoopbackPermission()), signal)) === 'denied') throw codedError('helper-blocked');
+    } catch (e) {
+      if (isAbort(e) || (e && e.code === 'helper-blocked')) throw e;
+    }
+    // The user pressed Connect and nothing answered: say so instead of re-rendering the same card.
+    throw codedError('helper-notfound');
+  }
+  throw codedError('no-backend');
+}
+
+/** Turn a backend failure into the user-facing code (helper-specific messages, stale helper cache). */
+function mapLoadError(e, viaBackend, viaHelper = false) {
+  if (!viaBackend || !e || isAbort(e)) return e;
+  if (e.code === 'backend' || e.code === 'cors') {
+    const network = e.code === 'cors' || e.detail === 'network';
+    if (network) invalidateHelper();
+    // The helper we used earlier has stopped: show the setup card right away.
+    if (network && viaHelper) return codedError('no-backend');
+    const mapped = e.code === 'backend' ? mapHelperError(e.detail) : null;
+    if (mapped) return Object.assign(codedError(mapped), e.reason ? { reason: e.reason } : {});
+  }
+  return e;
+}
+
+async function loadUrl(input, { connect = false } = {}) {
   const classified = classifyInput(String(input ?? ''));
   const job = startJob();
   const prev = store.get().result;
@@ -322,10 +389,22 @@ async function loadUrl(input) {
     return;
   }
   const viaBackend = classified.kind === 'platform';
-  if (viaBackend && !hasBackend()) {
-    failLoad(job, Object.assign(new Error('no backend'), { code: 'no-backend' }));
-    endJob(job);
-    return;
+  let backendCfg = null;
+  let viaHelper = false;
+  if (viaBackend) {
+    if (hasBackend()) {
+      backendCfg = getBackendConfig();
+    } else {
+      try {
+        viaHelper = true;
+        backendCfg = await findHelper(job, connect);
+      } catch (e) {
+        failLoad(job, e);
+        endJob(job);
+        return;
+      }
+      if (!isCurrent(job)) return;
+    }
   }
 
   store.set({ status: 'fetching', progress: { phase: 'download', ratio: null } });
@@ -337,7 +416,7 @@ async function loadUrl(input) {
     let url = classified.url.href;
     let filename = '';
     if (viaBackend) {
-      const resolved = await resolveMedia(url, getBackendConfig(), { signal });
+      const resolved = await resolveMedia(url, backendCfg, { signal });
       throwIfAborted(signal);
       url = resolved.downloadUrl;
       filename = resolved.filename || '';
@@ -381,9 +460,14 @@ async function loadUrl(input) {
       job,
     );
   } catch (e) {
-    failLoad(job, e);
+    failLoad(job, mapLoadError(e, viaBackend, viaHelper));
     endJob(job);
   }
+}
+
+/** "Connect helper" button: user-initiated probe (may show the browser's access prompt), then load. */
+function connectHelper(input) {
+  return loadUrl(input, { connect: true });
 }
 
 // ------------------------------------------------------------------ trim / output
@@ -665,7 +749,8 @@ function goToStep(step) {
 
 const actions = {
   loadFile,
-  loadUrl,
+  loadUrl: (input) => loadUrl(input),
+  connectHelper,
   setTrim,
   applyPreset,
   setOutput,

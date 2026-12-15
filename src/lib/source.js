@@ -1,6 +1,8 @@
 // Source input handling: classify user input and fetch direct media URLs.
 // Import-safe in Node (no DOM / storage access at module load).
 
+import { loopbackInit } from './helper.js';
+
 /**
  * Platforms that need a backend (cobalt) to resolve. A host matches when it is
  * exactly one of `hosts` or a subdomain of one (never a mere suffix match).
@@ -76,7 +78,7 @@ function isAbort(err) {
 export async function fetchMedia(url, { onProgress, signal } = {}) {
   let response;
   try {
-    response = await fetch(String(url), { signal });
+    response = await fetch(String(url), { signal, ...loopbackInit(url) });
   } catch (err) {
     if (isAbort(err)) throw new SourceError('aborted');
     if (err instanceof TypeError) throw new SourceError('cors', { detail: err.message });

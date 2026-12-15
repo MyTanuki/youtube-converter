@@ -44,8 +44,8 @@ export const initialState = {
   media: null, // {duration,sampleRate,channels,peaks:Float32Array,audioBuffer}
   trim: { start: 0, end: 0, fadeIn: 0, fadeOut: 0 },
   output: { presetId: 'full', format: 'mp3', bitrate: 192, sampleRate: 44100, normalize: false, filename: '' },
-  progress: null, // {phase:'download'|'engine'|'decode'|'encode',ratio:0..1|null,loaded?,total?}
+  progress: null, // {phase:'download'|'engine'|'decode'|'encode',ratio:0..1|null,loaded?,total?,connecting?:true (waiting for the local helper)}
   result: null, // {blob,url,filename,size,mime,format}
-  // ErrorCode: cors http not-media unsupported-url no-backend backend backend-auth picker decode engine memory too-large aborted generic
+  // ErrorCode: cors http not-media unsupported-url no-backend backend backend-auth helper-ytdlp helper-blocked picker decode engine memory too-large aborted generic
   error: null, // {code:ErrorCode,where:'source'|'trim'|'format'|'export',detail?}
 };

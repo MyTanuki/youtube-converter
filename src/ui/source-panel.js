@@ -11,6 +11,9 @@ const ERROR_KEYS = {
   'no-backend': 'errors.noBackend',
   backend: 'errors.backend',
   'backend-auth': 'errors.backendAuth',
+  'helper-ytdlp': 'errors.helperYtdlp',
+  'helper-blocked': 'errors.helperBlocked',
+  'helper-notfound': 'errors.helperNotFound',
   picker: 'errors.picker',
   decode: 'errors.decode',
   engine: 'errors.engine',
@@ -20,6 +23,48 @@ const ERROR_KEYS = {
   generic: 'errors.generic',
 };
 const DETAIL_CODES = new Set(['http', 'backend', 'engine', 'generic']);
+
+// Commands shown (and copied) in the helper setup guide. Not translated: they are code.
+const HELPER_CMD_INSTALL = 'winget install -e --id OpenJS.NodeJS.LTS; winget install -e --id yt-dlp.yt-dlp';
+const HELPER_CMD_RUN =
+  'iwr https://raw.githubusercontent.com/MyTanuki/youtube-converter/main/helper/tonecut-helper.mjs -OutFile tonecut-helper.mjs; node tonecut-helper.mjs';
+
+/** Copy text to the clipboard; resolves true on success. Falls back to execCommand for old/insecure contexts. */
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* permission denied — try the legacy path */
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.append(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return !!ok;
+  } catch {
+    return false;
+  }
+}
+
+function selectContents(node) {
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  } catch {
+    /* ignore */
+  }
+}
 
 const ICONS = {
   upload:
@@ -243,27 +288,89 @@ export function mount(root, { store, actions, t }) {
     return t(key, vars);
   }
 
+  function codeBlock(cmd, live) {
+    const code = el('code', { text: cmd });
+    const pre = el('pre', { class: 'source-code__pre', tabindex: '0' }, [code]);
+    const copyBtn = el('button', { class: 'btn btn--secondary source-code__copy', type: 'button', text: t('source.helper.copy') });
+    let timer = 0;
+    copyBtn.addEventListener('click', async () => {
+      const ok = await copyText(cmd);
+      if (!ok) {
+        selectContents(code); // let the user press Ctrl/Cmd+C
+        return;
+      }
+      copyBtn.textContent = t('source.helper.copied');
+      live.textContent = t('source.helper.copied');
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        copyBtn.textContent = t('source.helper.copy');
+        live.textContent = '';
+      }, 2000);
+    });
+    return el('div', { class: 'source-code' }, [pre, copyBtn]);
+  }
+
+  function buildHelperCard() {
+    const live = el('span', { class: 'source-sr', role: 'status', 'aria-live': 'polite' });
+    const connect = el('button', { class: 'btn btn--primary', type: 'button', text: t('source.helper.connect') });
+    const configure = el('button', { class: 'btn btn--secondary', type: 'button', text: t('source.noBackend.configure') });
+    const upload = el('button', { class: 'btn btn--secondary', type: 'button', text: t('source.noBackend.upload') });
+    connect.addEventListener('click', () => {
+      const value = urlInput.value.trim();
+      if (!value) {
+        urlInput.focus();
+        return;
+      }
+      run(() => actions.connectHelper(value));
+    });
+    configure.addEventListener('click', () => run(() => actions.openSettings()));
+    upload.addEventListener('click', focusPicker);
+
+    const guide = el('details', { class: 'source-guide' }, [
+      el('summary', { class: 'source-guide__summary', text: t('source.helper.guide') }),
+      el('ol', { class: 'source-guide__steps' }, [
+        el('li', {}, [el('p', { text: t('source.helper.step1') }), codeBlock(HELPER_CMD_INSTALL, live)]),
+        el('li', {}, [el('p', { text: t('source.helper.step2') }), codeBlock(HELPER_CMD_RUN, live)]),
+        el('li', {}, [el('p', { text: t('source.helper.step3') })]),
+      ]),
+      el('p', { class: 'source-guide__note', text: t('source.helper.browserNote') }),
+    ]);
+
+    return el('div', { class: 'alert--info source-alert source-helper', role: 'group', 'aria-label': t('source.helper.title') }, [
+      el('p', { class: 'source-alert__title', text: t('source.helper.title') }),
+      el('p', { class: 'source-alert__text', text: t('source.helper.body') }),
+      el('div', { class: 'source-alert__actions' }, [connect, configure, upload]),
+      guide,
+      el('p', { class: 'source-helper__legal', text: t('source.helper.legal') }),
+      live,
+    ]);
+  }
+
   function buildError(err) {
     const code = err.code;
-    if (code === 'no-backend') {
-      const configure = el('button', { class: 'btn btn--primary', type: 'button', text: t('source.noBackend.configure') });
-      const upload = el('button', { class: 'btn btn--secondary', type: 'button', text: t('source.noBackend.upload') });
-      configure.addEventListener('click', () => run(() => actions.openSettings()));
-      upload.addEventListener('click', focusPicker);
-      return el('div', { class: 'alert--info source-alert', role: 'alert' }, [
-        el('p', { class: 'source-alert__title', text: t('source.noBackend.title') }),
-        el('p', { class: 'source-alert__text', text: t('source.noBackend.body') }),
-        el('div', { class: 'source-alert__actions' }, [configure, upload]),
-      ]);
+    if (code === 'no-backend') return buildHelperCard();
+    if (code === 'helper-notfound') {
+      // Keep the setup card (guide + Connect button) visible and say why Connect failed.
+      const card = buildHelperCard();
+      card.prepend(el('p', { class: 'source-alert__detail', role: 'alert', text: errorText(err) }));
+      return card;
     }
 
-    const level = code === 'aborted' ? 'alert--info' : code === 'cors' || code === 'too-large' ? 'alert--warn' : 'alert--error';
+    const level =
+      code === 'aborted'
+        ? 'alert--info'
+        : code === 'cors' || code === 'too-large' || code === 'helper-blocked'
+          ? 'alert--warn'
+          : 'alert--error';
     const box = el('div', { class: `${level} source-alert`, role: 'alert' }, [el('p', { class: 'source-alert__text', text: errorText(err) })]);
-    if (DETAIL_CODES.has(code) && err.detail != null && String(err.detail).length < 200 && !String(errorText(err)).includes(String(err.detail))) {
+    if (err.reason) {
+      // yt-dlp's own reason from the helper (text only, never HTML)
+      box.append(el('p', { class: 'source-alert__detail', text: String(err.reason).slice(0, 200) }));
+    } else if (DETAIL_CODES.has(code) && err.detail != null && String(err.detail).length < 200 && !String(errorText(err)).includes(String(err.detail))) {
       box.append(el('p', { class: 'source-alert__detail', text: String(err.detail) }));
     }
     let action = null;
-    if (code === 'cors') {
+    if (code === 'cors' || code === 'helper-blocked' || code === 'helper-ytdlp' || code === 'helper-notfound') {
       action = el('button', { class: 'btn btn--secondary', type: 'button', text: t('source.noBackend.upload') });
       action.addEventListener('click', focusPicker);
     } else if (code === 'backend-auth') {
@@ -276,7 +383,7 @@ export function mount(root, { store, actions, t }) {
 
   function renderError(s) {
     const err = s.error && (!s.error.where || s.error.where === 'source') ? s.error : null;
-    const key = err ? `${err.code}|${err.where || ''}|${err.detail ?? ''}|${t('nav.lang')}` : '';
+    const key = err ? `${err.code}|${err.where || ''}|${err.detail ?? ''}|${err.reason ?? ''}|${t('nav.lang')}` : '';
     if (key === lastErrorKey) return;
     lastErrorKey = key;
     errorBox.textContent = '';
@@ -290,8 +397,8 @@ export function mount(root, { store, actions, t }) {
 
   function renderProgress(s) {
     const fetching = s.status === 'fetching';
-    const label = t(fetching ? 'source.fetching' : 'source.decoding');
     const p = s.progress;
+    const label = t(p && p.connecting ? 'source.helper.working' : fetching ? 'source.fetching' : 'source.decoding');
     const phaseOk = p && p.phase === (fetching ? 'download' : 'decode');
     const ratio = phaseOk && typeof p.ratio === 'number' ? Math.min(1, Math.max(0, p.ratio)) : null;
     progLabel.textContent = label;

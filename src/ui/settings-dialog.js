@@ -1,6 +1,7 @@
 // Settings dialog — cobalt backend URL + API key. #settings-dialog is a <dialog>.
 // Contract: mount(root, {store, actions, t}) -> {destroy(), openSettings()}; also exports openSettings().
 import { getBackendConfig, setBackendConfig, checkBackend } from '../lib/backend-cobalt.js';
+import { HELPER_URL } from '../lib/helper.js';
 import './settings-dialog.css';
 
 const GEAR_ID = 'header-settings';
@@ -61,6 +62,13 @@ export function mount(root, { store, actions, t }) {
     placeholder: 'https://',
   });
   const urlHint = el('p', { class: 'settings-hint', id: 'settings-url-hint' });
+  const helperHint = el('p', { class: 'settings-hint', id: 'settings-helper-hint' });
+  const helperBtn = el('button', {
+    class: 'btn btn--secondary settings-helper__btn',
+    type: 'button',
+    'aria-describedby': 'settings-helper-hint',
+  });
+  const helperRow = el('div', { class: 'settings-helper' }, [helperHint, helperBtn]);
 
   const keyLabel = el('label', { class: 'label', for: 'settings-key' });
   const keyInput = el('input', {
@@ -86,7 +94,7 @@ export function mount(root, { store, actions, t }) {
   ]);
 
   const form = el('form', { class: 'settings-form', novalidate: true }, [
-    el('div', { class: 'field' }, [urlLabel, urlInput, urlHint]),
+    el('div', { class: 'field' }, [urlLabel, urlInput, urlHint, helperRow]),
     el('div', { class: 'field' }, [keyLabel, keyInput, keyHint]),
     status,
     actionsRow,
@@ -125,6 +133,8 @@ export function mount(root, { store, actions, t }) {
     intro.textContent = t('settings.intro');
     urlLabel.textContent = t('settings.backendUrl');
     urlHint.textContent = t('settings.backendHint');
+    helperHint.textContent = t('settings.helperHint');
+    helperBtn.textContent = t('settings.useHelper');
     keyLabel.textContent = t('settings.apiKey');
     keyHint.textContent = t('settings.apiKeyHint');
     testBtn.textContent = t('settings.test');
@@ -185,6 +195,16 @@ export function mount(root, { store, actions, t }) {
     testBtn.removeAttribute('aria-busy');
     if (res && res.ok) setStatus({ kind: 'ok', version: res.version });
     else setStatus({ kind: 'fail', error: res && res.error ? String(res.error) : '' });
+  });
+
+  on(helperBtn, 'click', () => {
+    urlInput.value = HELPER_URL;
+    keyInput.value = '';
+    testToken++;
+    testBtn.disabled = false;
+    testBtn.removeAttribute('aria-busy');
+    setStatus(null);
+    urlInput.focus();
   });
 
   on(clearBtn, 'click', () => {

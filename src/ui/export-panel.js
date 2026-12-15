@@ -14,6 +14,8 @@ const ERROR_KEYS = {
   'no-backend': 'errors.noBackend',
   backend: 'errors.backend',
   'backend-auth': 'errors.backendAuth',
+  'helper-ytdlp': 'errors.helperYtdlp',
+  'helper-blocked': 'errors.helperBlocked',
   picker: 'errors.picker',
   decode: 'errors.decode',
   engine: 'errors.engine',

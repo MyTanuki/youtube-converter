@@ -1,15 +1,18 @@
 // Client for a user-configured cobalt instance (https://github.com/imputnet/cobalt).
 // Import-safe in Node: localStorage is guarded, with an in-memory fallback.
 
+import { loopbackInit } from './helper.js';
+
 const STORAGE_KEY = 'ytc.backend';
 
 export class BackendError extends Error {
   /** @param {'backend'|'backend-auth'|'picker'} code */
-  constructor(code, detail) {
+  constructor(code, detail, reason) {
     super(`BackendError: ${code}${detail ? ` (${detail})` : ''}`);
     this.name = 'BackendError';
     this.code = code;
     this.detail = detail;
+    if (reason) this.reason = reason; // human-readable cause from the helper (yt-dlp's message)
   }
 }
 
@@ -83,7 +86,7 @@ export async function checkBackend(cfg = getBackendConfig()) {
   const url = normalizeBackendUrl(cfg && cfg.url);
   if (!url) return { ok: false, error: 'invalid-url' };
   try {
-    const res = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' } });
+    const res = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' }, ...loopbackInit(url) });
     if (!res.ok) return { ok: false, error: `http-${res.status}` };
     let data;
     try {
@@ -129,6 +132,7 @@ export async function resolveMedia(sourceUrl, cfg = getBackendConfig(), { signal
         filenameStyle: 'basic',
       }),
       signal,
+      ...loopbackInit(base),
     });
   } catch (err) {
     if (err && err.name === 'AbortError') throw err;
@@ -167,7 +171,13 @@ export async function resolveMedia(sourceUrl, cfg = getBackendConfig(), { signal
       const detail = typeof code === 'string' ? code : undefined;
       // Real instances emit "error.api.auth.*"; the docs abbreviate to "api.auth.*".
       if (detail && /^(error\.)?api\.auth/.test(detail)) throw new BackendError('backend-auth', detail);
-      throw new BackendError('backend', detail);
+      // The local helper puts yt-dlp's own message in error.context.detail.
+      const ctx = data.error && typeof data.error === 'object' ? data.error.context : null;
+      const reason =
+        detail && detail.startsWith('error.helper.') && ctx && typeof ctx.detail === 'string' && ctx.detail.trim()
+          ? ctx.detail.trim().slice(0, 200)
+          : undefined;
+      throw new BackendError('backend', detail, reason);
     }
     default:
       throw new BackendError('backend', `unknown-status:${data.status}`);
