@@ -1,0 +1,180 @@
+/* ==========================================================================
+   ToneCut design tokens
+   Theme: data-theme="light" | "dark" | "system" (or absent = system).
+   Light is the default; dark applies for [data-theme=dark] and for
+   prefers-color-scheme: dark unless [data-theme=light] is set.
+   ========================================================================== */
+
+/* ---- Non-colour tokens (theme independent) ------------------------------ */
+:root {
+  /* Font */
+  --font-sans: "IBM Plex Sans Thai", "Noto Sans Thai", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Type scale */
+  --fs-sm: 0.875rem;   /* 14 */
+  --fs-md: 1rem;       /* 16 */
+  --fs-lg: 1.125rem;   /* 18 */
+  --fs-xl: 1.375rem;   /* 22 */
+  --fs-2xl: 1.875rem;  /* 30 */
+  --fs-3xl: 2.5rem;    /* 40 */
+  --fs-hero: clamp(28px, 5vw, 40px);
+  --lh-body: 1.65;
+  --lh-tight: 1.35;
+
+  /* Spacing (4px scale) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+  --space-10: 64px;
+
+  /* Radii */
+  --radius-card: 20px;
+  --radius-control: 12px;
+  --radius-chip: 999px;
+
+  /* Layout */
+  --container: 760px;
+  --gutter: 16px;
+  --header-h: 56px;
+  --touch: 44px;
+
+  /* Motion */
+  --dur: 160ms;
+  --dur-slow: 200ms;
+  --ease: ease-out;
+}
+
+@media (min-width: 768px) {
+  :root { --gutter: 24px; }
+}
+
+/* ---- Light (default) ---------------------------------------------------- */
+:root {
+  color-scheme: light;
+
+  --bg: #F6F6FB;
+  --surface: #FFFFFF;
+  --surface-2: #EFF0F7;
+  --border: #E2E4EE;
+  --border-strong: #8A8FA6;      /* >= 3:1 on surface, for input/switch boundaries */
+  --text: #14151A;
+  --text-muted: #5B6070;
+
+  --primary: #5B3DF5;
+  --primary-hover: #4B2FE0;
+  --primary-active: #3F25C9;
+  --on-primary: #FFFFFF;
+  --primary-soft: #ECE8FF;
+  --primary-text: #4A2EE0;       /* violet for text/links on bg, surface, primary-soft */
+
+  --accent: #FF4D7E;             /* waveform selection, playhead */
+  --wave-idle: #C9CBE0;
+
+  --success: #0F8A47;
+  --success-soft: #E6F5EC;
+  --success-text: #0B6B37;
+  --warning: #B25E00;
+  --warning-soft: #FFF3E0;
+  --warning-text: #8F4A00;
+  --danger: #C8281C;
+  --danger-soft: #FDECEA;
+  --danger-text: #A81F15;
+
+  --focus: rgba(91, 61, 245, 0.45);
+  --hero-glow: rgba(91, 61, 245, 0.10);
+  --overlay: rgba(14, 15, 20, 0.48);
+
+  --shadow: 0 1px 2px rgb(20 21 26 / 0.04), 0 8px 24px rgb(20 21 26 / 0.06);
+  --shadow-sm: 0 1px 2px rgb(20 21 26 / 0.08);
+  --shadow-lg: 0 24px 64px -12px rgb(20 21 26 / 0.35);
+}
+
+/* ---- Dark: explicit ----------------------------------------------------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0E0F14;
+  --surface: #171922;
+  --surface-2: #1F2230;
+  --border: #2B2F3F;
+  --border-strong: #6C7390;
+  --text: #ECEDF3;
+  --text-muted: #A2A7B8;
+
+  --primary: #8B73FF;
+  --primary-hover: #A18DFF;
+  --primary-active: #B3A3FF;
+  --on-primary: #0E0F14;
+  --primary-soft: #2A2450;
+  --primary-text: #B3A3FF;
+
+  --accent: #FF6B93;
+  --wave-idle: #3A3F52;
+
+  --success: #3DD68C;
+  --success-soft: #12301F;
+  --success-text: #3DD68C;
+  --warning: #FFB547;
+  --warning-soft: #36280F;
+  --warning-text: #FFB547;
+  --danger: #FF6B5E;
+  --danger-soft: #3A1A18;
+  --danger-text: #FF8A7F;
+
+  --focus: rgba(139, 115, 255, 0.55);
+  --hero-glow: rgba(139, 115, 255, 0.14);
+  --overlay: rgba(0, 0, 0, 0.62);
+
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 24px 64px -12px rgb(0 0 0 / 0.7);
+}
+
+/* ---- Dark: system preference (unless user forced light) ----------------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --bg: #0E0F14;
+    --surface: #171922;
+    --surface-2: #1F2230;
+    --border: #2B2F3F;
+    --border-strong: #6C7390;
+    --text: #ECEDF3;
+    --text-muted: #A2A7B8;
+
+    --primary: #8B73FF;
+    --primary-hover: #A18DFF;
+    --primary-active: #B3A3FF;
+    --on-primary: #0E0F14;
+    --primary-soft: #2A2450;
+    --primary-text: #B3A3FF;
+
+    --accent: #FF6B93;
+    --wave-idle: #3A3F52;
+
+    --success: #3DD68C;
+    --success-soft: #12301F;
+    --success-text: #3DD68C;
+    --warning: #FFB547;
+    --warning-soft: #36280F;
+    --warning-text: #FFB547;
+    --danger: #FF6B5E;
+    --danger-soft: #3A1A18;
+    --danger-text: #FF8A7F;
+
+    --focus: rgba(139, 115, 255, 0.55);
+    --hero-glow: rgba(139, 115, 255, 0.14);
+    --overlay: rgba(0, 0, 0, 0.62);
+
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35);
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-lg: 0 24px 64px -12px rgb(0 0 0 / 0.7);
+  }
+}

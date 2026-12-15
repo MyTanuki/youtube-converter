@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>ToneCut — แปลงวิดีโอเป็นไฟล์เสียง &amp; ริงโทน</title>
+    <meta
+      name="description"
+      content="ToneCut: ตัด แปลง และทำริงโทนจากวิดีโอหรือไฟล์เสียงบนเครื่องของคุณ ไม่มีการอัปโหลดไฟล์ | Trim, convert and make ringtones from video or audio, entirely on your device."
+    />
+    <meta name="theme-color" content="#F6F6FB" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0E0F14" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+
+    <!-- Apply a saved theme before first paint (no flash). 'system' = no attribute. -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('ytc.theme');
+          if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+        } catch (e) {}
+      })();
+    </script>
+
+    <link rel="stylesheet" href="./src/styles/tokens.css" />
+    <link rel="stylesheet" href="./src/styles/base.css" />
+    <link rel="stylesheet" href="./src/styles/components.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main" data-i18n="skip.link"></a>
+
+    <!-- Replaced by src/ui/header.js (same class names, so the pre-JS skeleton looks identical) -->
+    <header id="app-header" class="app-header">
+      <div class="header-inner">
+        <div class="header-brand">
+          <svg class="header-logo" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">
+            <rect width="32" height="32" rx="9" fill="var(--primary)" />
+            <g stroke="var(--on-primary)" stroke-width="2.4" stroke-linecap="round">
+              <path d="M8 13v6" /><path d="M12.5 9v14" /><path d="M17 12v8" />
+              <path d="M21.5 7v18" stroke="var(--accent)" />
+            </g>
+            <path d="M25 13v6" stroke="var(--on-primary)" stroke-width="2.4" stroke-linecap="round" />
+          </svg>
+          <span class="header-wordmark">ToneCut</span>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="container app-main" tabindex="-1">
+      <noscript>
+        <p class="alert--warn" role="alert">
+          ต้องเปิดใช้ JavaScript เพื่อใช้งาน ToneCut / ToneCut needs JavaScript to run.
+        </p>
+      </noscript>
+
+      <section class="hero" aria-labelledby="hero-title">
+        <h1 id="hero-title" class="hero__title" data-i18n="app.title">แปลงวิดีโอเป็นไฟล์เสียง &amp; ริงโทน</h1>
+        <p class="hero__subtitle" data-i18n="app.tagline"></p>
+        <p class="badge badge--success hero__privacy">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
+            <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+            <path d="M12 15v2" />
+          </svg>
+          <span data-i18n="app.privacy"></span>
+        </p>
+      </section>
+
+      <!-- aria-current="step" / .is-done / aria-disabled are managed by main.js on the .stepper__link / .stepper__item elements -->
+      <nav id="stepper" class="stepper" hidden data-i18n-attr="aria-label:app.title">
+        <ol class="stepper__list">
+          <li class="stepper__item" data-step="source">
+            <a class="stepper__link" href="#panel-source" data-step="source">
+              <span class="stepper__num" aria-hidden="true">1</span>
+              <span class="stepper__label" data-i18n="steps.source"></span>
+            </a>
+          </li>
+          <li class="stepper__item" data-step="trim">
+            <a class="stepper__link" href="#panel-trim" data-step="trim">
+              <span class="stepper__num" aria-hidden="true">2</span>
+              <span class="stepper__label" data-i18n="steps.trim"></span>
+            </a>
+          </li>
+          <li class="stepper__item" data-step="format">
+            <a class="stepper__link" href="#panel-format" data-step="format">
+              <span class="stepper__num" aria-hidden="true">3</span>
+              <span class="stepper__label" data-i18n="steps.format"></span>
+            </a>
+          </li>
+          <li class="stepper__item" data-step="export">
+            <a class="stepper__link" href="#panel-export" data-step="export">
+              <span class="stepper__num" aria-hidden="true">4</span>
+              <span class="stepper__label" data-i18n="steps.export"></span>
+            </a>
+          </li>
+        </ol>
+      </nav>
+
+      <!--
+        Panel mount points. Each <section class="panel"> counts as one step (CSS counter draws the number
+        on its .card__title). The panel modules render their own content/card into the section; the static
+        card below is only the pre-JS skeleton (trim-panel mounts into its .card__body).
+      -->
+      <section id="panel-source" class="panel" data-step="source">
+        <div class="card">
+          <h2 class="card__title" data-i18n="steps.source"></h2>
+        </div>
+      </section>
+
+      <section id="panel-trim" class="panel" data-step="trim">
+        <div class="card" aria-disabled="true">
+          <h2 class="card__title" data-i18n="steps.trim"></h2>
+          <div class="card__body"></div>
+        </div>
+      </section>
+
+      <section id="panel-format" class="panel" data-step="format">
+        <div class="card" aria-disabled="true">
+          <h2 class="card__title" data-i18n="steps.format"></h2>
+        </div>
+      </section>
+
+      <section id="panel-export" class="panel" data-step="export">
+        <div class="card" aria-disabled="true">
+          <h2 class="card__title" data-i18n="steps.export"></h2>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="settings-dialog" class="dialog" data-i18n-attr="aria-label:settings.title"></dialog>
+
+    <div id="toast-region" aria-live="polite" aria-atomic="false"></div>
+    <p id="sr-status" class="visually-hidden" role="status"></p>
+
+    <footer id="app-footer" class="app-footer">
+      <div class="container app-footer__inner">
+        <p class="app-footer__disclaimer" data-i18n="disclaimer.short"></p>
+        <ul class="app-footer__links">
+          <li>
+            <a id="github-link" href="https://github.com/" target="_blank" rel="noopener noreferrer" data-i18n="footer.source"></a>
+          </li>
+          <li><a href="#privacy" data-i18n="footer.privacy"></a></li>
+        </ul>
+        <section id="privacy" class="app-footer__privacy" aria-labelledby="privacy-title">
+          <h2 id="privacy-title" class="app-footer__privacy-title" data-i18n="footer.privacy"></h2>
+          <p data-i18n="footer.privacyBody"></p>
+        </section>
+        <p class="app-footer__meta">
+          <span>ToneCut</span>
+          <span aria-hidden="true">·</span>
+          <span id="app-version" class="tabular">v0.1.0</span>
+        </p>
+      </div>
+    </footer>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
