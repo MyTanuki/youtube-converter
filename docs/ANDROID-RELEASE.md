@@ -92,7 +92,7 @@ gh secret list --repo MyTanuki/youtube-converter
 **ลองบิลด์โดยไม่ออก release:** Actions → Android APK → Run workflow (workflow_dispatch) จะได้ APK ที่เซ็นด้วยคีย์จริงเป็น artifact (ถ้ามี secrets) แต่ไม่สร้าง Release ติ๊ก `run_smoke` ถ้าต้องการรัน emulator ด้วย
 
 ## 6. workflow สร้างอะไรให้
-- ทุก run: ทดสอบเว็บ (`npm test`), `npm run build:app`, `./gradlew testReleaseUnitTest assembleRelease`, ตรวจ APK ด้วย `apksigner verify --print-certs` และ `aapt2 dump badging` (package, minSdk 26, targetSdk 37, versionCode, ไม่ debuggable), พิมพ์ขนาดไฟล์ลง Job summary
+- ทุก run: ทดสอบเว็บ (`npm test`), `npm run build:app`, `./gradlew testDebugUnitTest assembleRelease`, ตรวจ APK ด้วย `apksigner verify --print-certs` และ `aapt2 dump badging` (package, minSdk 26, targetSdk 37, versionCode, ไม่ debuggable), พิมพ์ขนาดไฟล์ลง Job summary
 - Artifacts: `ToneCut-<ver>-apks` (arm64-v8a, armeabi-v7a, `SHA256SUMS.txt`), `ToneCut-<ver>-x86_64-emulator` (สำหรับ smoke test เท่านั้น ไม่ปล่อยให้ผู้ใช้), mapping ของ R8
 - เฉพาะ tag `v*` ที่เซ็นด้วยคีย์จริง: Release มี `ToneCut-<ver>-arm64-v8a.apk`, `ToneCut-<ver>-armeabi-v7a.apk`, `SHA256SUMS.txt` และ release notes อัตโนมัติ (มีลายนิ้วมือใบรับรอง SHA-256 ของคีย์ให้ผู้ใช้ตรวจ)
 - PR: สร้างแค่ APK เซ็นด้วย debug key (ไฟล์ชื่อลงท้าย `-debugkey`) ไม่แตะ secrets
@@ -206,7 +206,7 @@ Afterwards clear the clipboard and delete any temporary base64 file. Never paste
 **Test build without a release:** Actions → Android APK → Run workflow (workflow_dispatch). With secrets you get artifacts signed with the real key but no Release. Tick `run_smoke` to also run the emulator job.
 
 ## 6. What the workflow produces
-- Every run: web tests (`npm test`), `npm run build:app`, `./gradlew testReleaseUnitTest assembleRelease`, then APK checks with `apksigner verify --print-certs` and `aapt2 dump badging` (package, minSdk 26, targetSdk 37, versionCode, not debuggable). File sizes go to the job summary.
+- Every run: web tests (`npm test`), `npm run build:app`, `./gradlew testDebugUnitTest assembleRelease`, then APK checks with `apksigner verify --print-certs` and `aapt2 dump badging` (package, minSdk 26, targetSdk 37, versionCode, not debuggable). File sizes go to the job summary.
 - Artifacts: `ToneCut-<ver>-apks` (arm64-v8a, armeabi-v7a, `SHA256SUMS.txt`), `ToneCut-<ver>-x86_64-emulator` (smoke test only, never released), the R8 mapping.
 - Only for a `v*` tag signed with the real key: a Release with `ToneCut-<ver>-arm64-v8a.apk`, `ToneCut-<ver>-armeabi-v7a.apk`, `SHA256SUMS.txt` and generated release notes (including the signing certificate SHA-256 for users to compare).
 - Pull requests: a debug-signed APK only (file names end in `-debugkey`); secrets are never read.
