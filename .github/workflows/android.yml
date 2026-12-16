@@ -167,7 +167,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ steps.signing.outputs.enabled == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: |
           chmod +x ./gradlew
-          ./gradlew testReleaseUnitTest assembleRelease --stacktrace
+          ./gradlew testDebugUnitTest assembleRelease --stacktrace
 
       - name: Remove keystore from the runner
         if: always() && steps.signing.outputs.keystore_path != ''
