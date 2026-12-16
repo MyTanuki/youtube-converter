@@ -104,13 +104,13 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # platforms;android-37 matches compileSdk/targetSdk 37 in android/variables.gradle.
+      # platforms;android-37.0 (Google's package name) matches compileSdk/targetSdk 37 in android/variables.gradle.
       # build-tools is deliberately not pinned: AGP 9.4.1 installs the version it needs
       # (licenses are accepted by this action). Add 'build-tools;<ver>' here to pin it.
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-37'
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
