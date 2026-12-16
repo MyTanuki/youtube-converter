@@ -270,8 +270,8 @@ object Validators {
     }
 
     /**
-     * Returns the lower-case MIME type without parameters, or null when it is not audio/*
-     * (or video/* when [allowVideo]). With [requireKnown] only types in [MIME_EXTENSIONS] pass.
+     * Returns the lower-case MIME type without parameters, or null when it is not any audio type
+     * (or any video type when [allowVideo]). With [requireKnown] only types in [MIME_EXTENSIONS] pass.
      */
     fun normalizeMime(mime: String?, allowVideo: Boolean, requireKnown: Boolean): String? {
         val base = normalizeMimeBase(mime) ?: return null
@@ -305,7 +305,7 @@ object Validators {
 
     /**
      * MIME type for a file shared into the app. Order: the provider's type (getType), then
-     * a concrete intent type, then the file extension (for an "audio/*" / "video/*" intent
+     * a concrete intent type, then the file extension (for a wildcard audio or video intent
      * the family decides ambiguous extensions such as mp4), then a generic value of the
      * intent's family (audio/mp4 or video/mp4; ffmpeg probes the content anyway).
      * Returns null when nothing says the file is audio or video.
