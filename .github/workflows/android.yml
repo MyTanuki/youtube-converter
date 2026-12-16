@@ -415,18 +415,25 @@ jobs:
           }
 
           echo "== 1. launch =="
-          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$APP_ID" | tee "$OUTDIR/am-launch.txt"
-          grep -q '^Error' "$OUTDIR/am-launch.txt" && { echo "::error::launch failed"; FAIL=1; }
+          # Right after install the launcher query can briefly fail (START_INTENT_NOT_RESOLVED): retry via monkey.
+          LAUNCHED=0
+          for i in 1 2 3 4 5; do
+            adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 > "$OUTDIR/am-launch.txt" 2>&1
+            if ! grep -qiE 'No activities found|Error|aborted' "$OUTDIR/am-launch.txt"; then LAUNCHED=1; break; fi
+            sleep 3
+          done
+          cat "$OUTDIR/am-launch.txt"
+          [ "$LAUNCHED" -eq 1 ] || { echo "::error::launcher launch failed"; FAIL=1; }
+          # A WebView page is not exposed as text by uiautomator, so check the foreground activity instead.
           FOUND=0
           for i in $(seq 1 12); do
             sleep 5
-            dump_ui "$OUTDIR/ui-home.xml"
-            if grep -q "package=\"$APP_ID\"" "$OUTDIR/ui-home.xml" && grep -q 'ToneCut' "$OUTDIR/ui-home.xml"; then FOUND=1; break; fi
+            if adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | grep -q "$APP_ID"; then FOUND=1; break; fi
           done
+          dump_ui "$OUTDIR/ui-home.xml"
           adb exec-out screencap -p > "$OUTDIR/home.png" || true
           if [ "$FOUND" -ne 1 ]; then
-            echo "::error::UI dump does not show package $APP_ID with the text 'ToneCut' after 60 s"
-            head -c 3000 "$OUTDIR/ui-home.xml" || true
+            echo "::error::$APP_ID is not the resumed activity 60 s after launch"
             FAIL=1
           fi
 
